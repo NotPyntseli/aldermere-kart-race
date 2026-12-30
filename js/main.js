@@ -5,15 +5,18 @@ import { makeSky, SUN } from './sky.js';
 import { Track, mod } from './track.js';
 import { buildTown } from './town.js';
 import { Race, RACERS, CLASSES, ITEMS, LV1, LV2 } from './sim.js';
-import { KartView, Crates, Dust, thing, moveThing } from './karts.js';
+import { KartView, Crates, Dust, thing, moveThing, drop } from './karts.js';
 import { connect, newCode, cleanCode } from './net.js';
 import { Room } from './room.js';
 import { makeAudio } from './audio.js';
+import { Save, botGear, reward, level } from './build.js';
+import { workshop, skillTree } from './shop.js';
 import { clamp, lerp, angDiff } from './util.js';
 
 const $ = id => document.getElementById(id), touch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', touch);
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
 const me = { name: (store.get('kart-name') || '').slice(0, 14), ch: clamp(+(store.get('kart-ch') ?? 5) | 0, 0, 7) };
+const save = new Save(store); Object.defineProperties(me, { lv: { get: () => save.lv }, gear: { get: () => save.gear } });
 const css = c => '#' + c.toString(16).padStart(6, '0'), el = (t, txt, cls) => { const e = document.createElement(t); if (txt !== undefined) e.textContent = txt; if (cls) e.className = cls; return e; };
 const time = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`, nth = n => n + (['st', 'nd', 'rd'][n - 1] || 'th');
 
@@ -43,11 +46,14 @@ async function boot() {
   const showMute = () => { $('sound').firstElementChild.src = muted ? 'ui/mute.png' : 'ui/sound.png'; $('sound').setAttribute('aria-pressed', !muted); }; showMute(); $('sound').onclick = () => { muted = !muted; store.set('kart-mute', muted ? '1' : '0'); sound(); audio?.mute(muted); showMute(); $('sound').blur(); };
 
   /* ----- pages ----- */
-  const PAGES = ['title', 'online', 'room', 'solo', 'over']; const page = p => { state = p; for (const q of PAGES) $(q).hidden = q !== p; $('hud').hidden = !race; $('quit').hidden = !race || p === 'over' && (!room || room.leads); document.body.classList.toggle('racing', !!race && p !== 'over'); };
-  let demo = null; const racer = () => { const R = RACERS[me.ch]; $('rname').textContent = R.name; $('rrole').textContent = R.role; [...$('stats').querySelectorAll('i b')].forEach((b, i) => { b.style.width = clamp([(R.st[0] - .955) / .08, (R.st[1] - .8) / .36, (R.st[2] - .88) / .22, (R.st[3] - .45) / .95][i], .1, 1) * 100 + '%'; }); store.set('kart-ch', me.ch); demo?.dispose(scene); demo = race ? null : new KartView(me.ch, scene); };
-  const pick = d => { me.ch = mod(me.ch + d, RACERS.length); racer(); sound(); audio?.pop(); room?.send(null, true); }; $('prev').onclick = () => pick(-1); $('next').onclick = () => pick(1);
+  const PAGES = ['title', 'online', 'room', 'solo', 'over', 'shop', 'tree']; const page = p => { state = p; for (const q of PAGES) $(q).hidden = q !== p; $('hud').hidden = !race || p !== 'race'; $('quit').hidden = !race || p === 'shop' || p === 'tree' || p === 'over' && (!room || room.leads); document.body.classList.toggle('racing', !!race && p === 'race'); $('corner').hidden = p === 'tree'; if (p !== 'tree') skills.close(); purse(); };
+  const purse = () => { $('purse2').textContent = `Level ${save.lv}, ${save.coins} coins`; for (const b of document.querySelectorAll('[data-go=tree]')) { const n = save.left(me.ch); b.textContent = n > 0 ? `Skills (${n})` : 'Skills'; b.classList.toggle('new', n > 0); } };
+  const tell = () => { purse(); racer(); if (!race) room?.send(null, true); }, play = n => { sound(); audio?.[n](); }, shop = workshop(save, { change: tell, sound: play }), skills = skillTree(save, me, { change: tell, sound: play }); let back = 'title';
+  for (const b of document.querySelectorAll('[data-go]')) b.onclick = () => { back = state; play('pop'); page(b.dataset.go); (b.dataset.go === 'shop' ? shop : skills).open(); }; for (const b of document.querySelectorAll('[data-back]')) b.onclick = () => { play('pop'); page(back); };
+  let demo = null; const racer = () => { const R = RACERS[me.ch], S = save.stats(me.ch); $('rname').textContent = R.name; $('rrole').textContent = R.role; [...$('stats').querySelectorAll('i b')].forEach((b, i) => { b.style.width = clamp([(R.st[0] * S.top - .955) / .14, (R.st[1] * S.acc - .8) / .55, (R.st[2] * S.turn - .88) / .34, (S.wt - .45) / 1.2][i], .1, 1) * 100 + '%'; }); store.set('kart-ch', me.ch); demo?.dispose(scene); demo = race ? null : new KartView(me.ch, scene, '', save.gear); };
+  const pick = d => { me.ch = mod(me.ch + d, RACERS.length); racer(); purse(); sound(); audio?.pop(); room?.send(null, true); }; $('prev').onclick = () => pick(-1); $('next').onclick = () => pick(1);
   $('name').value = me.name; $('name').oninput = () => { me.name = $('name').value.trim().slice(0, 14); store.set('kart-name', me.name); }; const named = () => { me.name ||= RACERS[me.ch].name; };
-  const seg = (box, opt, can, change) => { box.replaceChildren(...[['Speed', 'cls', CLASSES.map((c, i) => [c.name, i])], ['Laps', 'laps', [1, 3, 5].map(n => [n, n])], ...('bots' in opt ? [['Others', 'bots', [['Fill to eight', 1], ['People only', 0]]]] : [])].map(([n, k, vs]) => { const r = el('div', undefined, 'seg'), d = el('div'); r.append(el('span', n), d); for (const [t, v] of vs) { const b = el('button', t); b.type = 'button'; b.setAttribute('aria-pressed', opt[k] === v); b.disabled = !can; b.onclick = () => { change(k, v); audio?.pop(); }; d.append(b); } return r; })); };
+  const seg = (box, opt, can, change) => { box.replaceChildren(...[['Speed', 'cls', CLASSES.map((c, i) => [c.name, i])], ['Laps', 'laps', [1, 3, 5].map(n => [n, n])], ...('bots' in opt ? [['Others', 'bots', [['Fill to eight', 1], ['People only', 0]]], ['Gear', 'even', [['Your own', 0], ['Same for all', 1]]]] : [])].map(([n, k, vs]) => { const r = el('div', undefined, 'seg'), d = el('div'); r.append(el('span', n), d); for (const [t, v] of vs) { const b = el('button', t); b.type = 'button'; b.setAttribute('aria-pressed', opt[k] === v); b.disabled = !can; b.onclick = () => { change(k, v); audio?.pop(); }; d.append(b); } return r; })); };
   const soloOpts = () => seg($('sopts'), solo, true, (k, v) => { solo[k] = v; soloOpts(); });
   $('goAlone').onclick = () => { sound(); named(); soloOpts(); page('solo'); }; $('sback').onclick = () => page('title'); $('sgo').onclick = () => startSolo();
   const note = t => { $('note').textContent = t || ''; };
@@ -66,7 +72,7 @@ async function boot() {
   $('toroom').onclick = () => { if (!room) { endRace(); page('title'); return; } if (room.leads) { room.cfg = null; endRace(); room.send(null, true); page('room'); } };
   let lastRoom = ''; function drawRoom() {
     const ps = room.people(), o = room.options(), s = JSON.stringify([ps, o, room.cfg?.id]); if (s === lastRoom) return; lastRoom = s; const lead = room.leads;
-    $('who').replaceChildren(...ps.map(p => { const l = el('li'), i = el('i'); i.style.background = css(RACERS[p.ch].color); l.append(i, el('span', p.name + (p.you ? ' (you)' : '')), el('small', p.leads ? 'leads' : p.busy ? 'racing' : RACERS[p.ch].name)); return l; }));
+    $('who').replaceChildren(...ps.map(p => { const l = el('li'), i = el('i'); i.style.background = css(RACERS[p.ch].color); l.append(i, el('span', p.name + (p.you ? ' (you)' : '')), el('small', `${p.leads ? 'leads, ' : p.busy ? 'racing, ' : ''}level ${p.lv}`)); return l; }));
     seg($('opts'), o, lead, (k, v) => { room.opt[k] = v; room.send(null, true); }); $('start').hidden = !lead; $('rnote').textContent = lead ? ps.length < 2 ? 'You can start now, or wait for friends to join.' : '' : `Waiting for ${ps.find(p => p.leads)?.name || 'the leader'} to start.`; if (hub.kind === 'hall') hub.announce(lead ? { code: room.code, name: me.name, n: ps.length } : null);
   }
 
@@ -78,18 +84,28 @@ async function boot() {
     land(k) { dust.burst(10, k.x, k.y + .1, k.z, 5, 1.5, 0xbca27a, .9, .6, 0); if (k.i === own) { audio?.land(); shake = .25; } }, trick(k) { if (k.i === own) audio?.trick(); },
     splash(k) { dust.burst(46, k.x, 1.2, k.z, 5, 10, [0xd8eef2, 0x8fc4cc], .5, 1, 16); if (ears(k) > .1) audio?.splash(); if (k.i === own) msg('Into the river!'); },
     throw(e) { const v = ears(e); if (v > .1) audio?.throw(e.kind, v); if (e.kind === 'goose' && e.target === own && own >= 0) msg('A goose is after you!'); },
-    hit(k, e, safe) { if (!k) return; const v = ears(k); if (v > .1) { safe ? audio?.shield() : audio?.hit(); dust.burst(26, k.x, k.y + .8, k.z, 7, 6, safe ? [0xffd98a, 0xffffff] : e?.kind === 'goose' ? [0xffffff, 0xf0e8d8] : e?.kind === 'grease' ? [0xead9a0, 0xfff3c8] : [0x98b45f, 0x6b8f3a], .4, .9, 8); } if (k.i === own) { shake = .8; if (!safe && e) msg(`${{ goose: 'Goosed', cabbage: 'Cabbaged', grease: 'Greased' }[e.kind]} by ${e.by === own ? 'your own hand' : race.karts[e.by].name}`); } else if (e?.by === own && own >= 0 && !safe) msg(`You got ${k.name}`); },
+    hit(k, e, safe, dmg, o, kind) {
+      if (!k) return; const v = ears(k), me = k.i === own, item = e && e.kind !== 'shot'; if (kind === 'burn' || kind === 'river') { if (me) ouch = Math.max(ouch, .25); return; }
+      if (v > .1) { if (safe) audio?.shield(); else if (item) audio?.hit(); else audio?.thud(v); dust.burst(item ? 26 : 9, k.x, k.y + .8, k.z, item ? 7 : 5, item ? 6 : 4, safe ? [0xffd98a, 0xffffff] : { goose: [0xffffff, 0xf0e8d8], grease: [0xead9a0, 0xfff3c8], cabbage: [0x98b45f, 0x6b8f3a], fire: [0xff9a30, 0xffd060], flame: [0xff9a30, 0xffd060] }[kind] || [0xc0935a, 0xffe08a], item ? .4 : .22, item ? .9 : .5, 9); }
+      if (me && !safe) { shake = Math.max(shake, item ? .8 : clamp(dmg / 40, .12, .7)); ouch = Math.max(ouch, clamp(dmg / 30, .25, .9)); if (item) msg(`${{ goose: 'Goosed', cabbage: 'Cabbaged', grease: 'Greased' }[kind]} by ${o === k ? 'your own hand' : o?.name || 'someone'}`); }
+      else if (o?.i === own && own >= 0 && o !== k) { if (item && !safe) msg(`You got ${k.name}`); else audio?.tink(safe ? .4 : 1); }
+    },
+    shot(k, W, crit) { const w = views[k.i], v = ears(k); if (w) w.kick = 1; if (v > .05) audio?.shot(W.shot, v * (k.i === own ? 1 : .6)); if (W.shot === 'ball' && v > 0) dust.burst(9, k.x + Math.sin(k.dir) * 1.8, k.y + 1.3, k.z + Math.cos(k.dir) * 1.8, 2.5, 2, [0xd8d2c4, 0xa8a296], .8, .8, 0); },
+    boom(e) { const v = ears(e); if (v > 0) { audio?.boom(v); dust.burst(34, e.x, Math.max(.4, e.y), e.z, 8, 7, e.shot === 'ball' ? [0xffb040, 0xffe08a, 0x6b665c] : [0x9a958a, 0xbcb6a8, 0x7a756a], .6, .9, 9); shake = Math.max(shake, v * .45); } },
+    wreck(k, o) { const v = ears(k); if (v > .02) { audio?.wreck(v); dust.burst(44, k.x, k.y + .8, k.z, 7, 9, [0x9a6a3c, 0x5a3a22, 0xffb040, RACERS[k.ch].color], .34, 1.2, 14); } if (k.i === own) { shake = 1; ouch = 1; msg(o && o !== k ? `${o.name} wrecked your cart` : 'Your cart is a wreck'); } else if (o?.i === own && own >= 0) { msg(`You wrecked ${k.name}`); audio?.coin(); } },
+    fixed(k) { if (k.i === own) { msg('Back on the road', 1.2); audio?.got(); } },
     bell(k) { audio?.bell(); msg(k.i === own ? 'The bell tolls for them' : `${k.name} rang the church bell`); shake = .5; }, item(k) { if (k.i === own) { audio?.got(); if (!store.get('kart-i-' + k.item)) { store.set('kart-i-' + k.item, '1'); msg({ ale: 'Strong ale: a burst of speed', cabbage: 'Cabbage: rolls straight ahead', goose: 'Angry goose: hunts the cart in front', grease: 'Lard: drop it behind you', shield: 'Shield: stops one hit', bell: 'Church bell: shrinks everyone ahead' }[k.item], 3.5); } } }, use(k, it) { if (k.i === own) audio?.pop(); }, shield(k) { if (k.i === own) audio?.shield(); }, box(b) { dust.burst(14, b.x, b.y + 1, b.z, 5, 5, [0xc0935a, 0x9a6a3c, 0xffd98a], .28, .7, 14); },
     lap(k, n) { if (k.i !== own) return; audio?.lap(n === race.laps); big(n === race.laps ? 'Final lap' : `Lap ${n}`); if (n === race.laps) audio?.music(true, true); town.cheer(); },
-    finish(k) { town.cheer(); if (k.i !== own) return; race.rank(); audio?.finish(k.place < 4); audio?.music(false); big(k.place === 1 ? 'Victory!' : nth(k.place) + ' place', 3); finAt = T; },
+    finish(k) { town.cheer(); if (k.i !== own) return; race.rank(); cash(k); audio?.finish(k.place < 4); audio?.music(false); big(k.place === 1 ? 'Victory!' : nth(k.place) + ' place', 3); finAt = T; },
   };
-  let finAt = 0;
-  function clear() { views.forEach(v => v.dispose(scene)); views = []; for (const m of things.values()) scene.remove(m); things.clear(); $('big').textContent = $('msg').textContent = ''; }
+  let finAt = 0, ouch = 0, paid = '';
+  function cash(k) { if (paid === race.cfg.id) return; paid = race.cfg.id; const S = save.stats(me.ch), r = reward(k.place, race.karts.length, race.cfg.cls, race.laps, k.tally, S), up = save.earn(r), l = level(save.xp); $('gain').replaceChildren(el('span', `+${r.coins} coins: ${r.prize} for the race, ${r.fight} for fighting${S.coin !== 1 ? `, times ${+S.coin.toFixed(2)}` : ''}. `), el('span', up ? `You are now level ${l.lv}, with ${up === 1 ? 'a new skill point' : `${up} new skill points`}!` : `${l.need - l.into} experience to level ${l.lv + 1}.`)); if (up) setTimeout(() => audio?.learn(), 1400); }
+  function clear() { views.forEach(v => v.dispose(scene)); views = []; for (const m of things.values()) { scene.remove(m); drop(m); } things.clear(); ouch = 0; $('big').textContent = $('msg').textContent = ''; }
   function startRace(cfg) {
-    clear(); demo?.dispose(scene); demo = null; race = new Race(track, cfg, [], hooks); own = room ? cfg.grid.findIndex(g => g.pid === room.id) : cfg.grid.findIndex(g => g.pid === 'me'); race.setMine(room ? room.mine(cfg) : cfg.grid.map((_, i) => i));
-    views = race.karts.map((k, i) => new KartView(k.ch, scene, cfg.grid[i].pid && i !== own ? k.name : '')); watch = 0; ended = false; finAt = 0; count = 9; camYaw = null; page('race'); $('hud').hidden = false; audio?.music(false); shown = '-'; if (own < 0) msg('The race is on. You are in the next one.', 6); else if (!touch) { $('keys').hidden = false; $('keys').textContent = 'Arrows steer, Space slides, Shift throws'; } document.activeElement?.blur?.(); prevKeys = {};
+    clear(); demo?.dispose(scene); demo = null; race = new Race(track, cfg, [], hooks); own = room ? cfg.grid.findIndex(g => g.pid === room.id) : cfg.grid.findIndex(g => g.pid === 'me'); race.setMine(room ? room.mine(cfg) : cfg.grid.map((_, i) => i)); if (own >= 0 && !cfg.even) race.fit(own, save.stats(me.ch)); if (paid !== cfg.id) $('gain').textContent = '';
+    views = race.karts.map((k, i) => new KartView(k.ch, scene, i === own ? '' : cfg.grid[i].pid ? k.name : '-', k.gear)); watch = 0; ended = false; finAt = 0; count = 9; camYaw = null; page('race'); $('hud').hidden = false; audio?.music(false); shown = '-'; if (own < 0) msg('The race is on. You are in the next one.', 6); else if (!touch) { $('keys').hidden = false; $('keys').textContent = 'Arrows steer, Space slides, F fires, Shift throws'; } document.activeElement?.blur?.(); prevKeys = {};
   }
-  function startSolo() { named(); const o = RACERS.map((_, i) => i).filter(i => i !== me.ch).sort(() => Math.random() - .5), grid = o.map(ch => ({ pid: '', ch, name: RACERS[ch].name })); grid.splice(5, 0, { pid: 'me', ch: me.ch, name: me.name }); startRace({ id: 'solo' + Math.random(), cls: solo.cls, laps: solo.laps, grid }); }
+  function startSolo() { named(); const o = RACERS.map((_, i) => i).filter(i => i !== me.ch).sort(() => Math.random() - .5), grid = o.map(ch => ({ pid: '', ch, name: RACERS[ch].name, gear: botGear(save.lv) })); grid.splice(5, 0, { pid: 'me', ch: me.ch, name: me.name, gear: save.gear }); startRace({ id: 'solo' + Math.random(), cls: solo.cls, laps: solo.laps, lv: save.lv, even: 0, grid }); }
   function endRace() { if (!race) return; clear(); race = null; own = -1; audio?.music(false); audio?.engine(0, 0, 0, 0, 1, 0); racer(); }
   let overS = ''; function drawOver() {
     const rows = race.order.map((k, i) => [i + 1, k.name, RACERS[k.ch].color, k.fin ? time(k.fin) : 'racing', k.i === own]), lead = !room || room.leads, s = JSON.stringify([rows, lead]); if (s === overS) return; overS = s;
@@ -99,10 +115,11 @@ async function boot() {
   /* ----- controls ----- */
   const keys = {}, press = {}; let prevKeys = {}, usedKeys = false; const typing = () => document.activeElement?.tagName === 'INPUT';
   addEventListener('keydown', e => { if (e.ctrlKey && e.code !== 'ControlLeft' || e.metaKey || e.altKey || typing()) return; keys[e.code] = true; if (race && /^(Arrow|Space|Shift)/.test(e.code) && document.activeElement?.tagName !== 'BUTTON') e.preventDefault(); if (e.code === 'KeyM' && !e.repeat) $('sound').onclick(); }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in press) press[k] = false; });
-  for (const id of ['tl', 'tr', 'td', 'ti', 'tb']) { const b = $(id), set = v => e => { e.preventDefault(); press[id] = v; }; b.addEventListener('pointerdown', set(true)); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, set(false)); } addEventListener('contextmenu', e => { if (race) e.preventDefault(); });
+  for (const id of ['tl', 'tr', 'td', 'ti', 'tb', 'tf']) { const b = $(id), set = v => e => { e.preventDefault(); press[id] = v; }; b.addEventListener('pointerdown', set(true)); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, set(false)); } addEventListener('contextmenu', e => { if (race) e.preventDefault(); });
+  $('view').addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) press.mouse = true; }); addEventListener('pointerup', e => { if (e.pointerType === 'mouse') press.mouse = false; });
   function input() {
     const g = [...(navigator.getGamepads?.() || [])].find(p => p?.connected && p.buttons.length > 7), b = i => g?.buttons[i]?.pressed, ax = g && Math.abs(g.axes[0]) > .14 ? g.axes[0] : 0, k = keys;
-    const r = { s: clamp((k.ArrowRight || k.KeyD || press.tr || b(15) ? 1 : 0) - (k.ArrowLeft || k.KeyA || press.tl || b(14) ? 1 : 0) + ax, -1, 1), a: !!(k.ArrowUp || k.KeyW || b(0) || b(7) || touch && !press.tb), b: !!(k.ArrowDown || k.KeyS || press.tb || b(1) || b(6)), d: !!(k.Space || press.td || b(5)), i: !!(k.ShiftLeft || k.ShiftRight || k.KeyE || k.Enter || press.ti || b(2) || b(4)) }; r.back = r.b; if (r.d) usedKeys = true; return r;
+    const r = { s: clamp((k.ArrowRight || k.KeyD || press.tr || b(15) ? 1 : 0) - (k.ArrowLeft || k.KeyA || press.tl || b(14) ? 1 : 0) + ax, -1, 1), a: !!(k.ArrowUp || k.KeyW || b(0) || b(7) || touch && !press.tb), b: !!(k.ArrowDown || k.KeyS || press.tb || b(1) || b(6)), d: !!(k.Space || press.td || b(5)), i: !!(k.ShiftLeft || k.ShiftRight || k.KeyE || k.Enter || press.ti || b(2)), f: !!(k.KeyF || k.KeyX || k.KeyZ || k.KeyQ || press.tf || press.mouse || b(3) || b(4)) }; r.back = r.b; if (r.d) usedKeys = true; return r;
   }
 
   /* ----- map ----- */
@@ -110,6 +127,7 @@ async function boot() {
   function drawHud() {
     const k = race.karts[own >= 0 ? own : watch]; $('laps').textContent = `Lap ${k.lap || 1} of ${race.laps}`; $('time').textContent = time(k.fin || Math.max(0, race.t)); if (+$('place').dataset.p !== k.place) { $('place').dataset.p = k.place; const n = nth(k.place); $('place').replaceChildren(n.slice(0, -2), el('small', n.slice(-2))); }
     const names = Object.keys(ITEMS); drawIcon(k.roll > 0 ? names[Math.floor(T * 14) % 6] : own >= 0 ? k.item : ''); $('num').textContent = k.item && k.num > 1 ? k.num : '';
+    const hp = $('hp'), f = clamp(k.hp / k.mhp, 0, 1); hp.className = f > .5 ? '' : f > .25 ? 'mid' : 'low'; hp.firstElementChild.style.width = f * 100 + '%'; hp.lastElementChild.textContent = k.wreck > 0 ? 'Mending the cart' : `${Math.ceil(k.hp)} / ${k.mhp}`; $('cool').firstElementChild.style.transform = `scaleX(${own < 0 ? 0 : clamp(1 - k.cool / (k.full || 1), 0, 1)})`; $('ouch').style.opacity = ouch * .8;
     mc.clearRect(0, 0, 300, 300); mc.drawImage(base, 0, 0); for (const o of [...race.order].reverse()) { mc.fillStyle = css(RACERS[o.ch].color); mc.strokeStyle = o.i === own ? '#fff' : '#2a1206'; mc.lineWidth = o.i === own ? 4 : 3; mc.beginPath(); mc.arc(X(o.x), Z(o.z), o.i === own ? 10 : 7, 0, 7); mc.fill(); mc.stroke(); }
     const s = race.order.map(o => o.i).join(); if ($('names').dataset.s !== s) { $('names').dataset.s = s; $('names').replaceChildren(...race.order.map(o => { const l = el('li', undefined, o.i === own ? 'you' : ''), i = el('i', undefined, 'sw'); i.style.background = css(RACERS[o.ch].color); l.append(i, el('span', o.name)); return l; })); }
   }
@@ -119,7 +137,7 @@ async function boot() {
   function logic(dt) { // also runs, slowly, while the page is in the background so a race never freezes for the others
     if (room) {
       if (race) race.setMine(room.mine(race.cfg)); const cfg = room.read(race);
-      if (cfg && cfg.id !== race?.cfg.id) { startRace(cfg); room.read(race); } else if (!cfg && race) { endRace(); page('room'); } else if (!race && state === 'room') drawRoom();
+      if (cfg && cfg.id !== race?.cfg.id) { startRace(cfg); room.read(race); } else if (!cfg && race) { const s = state; endRace(); if (s === 'shop' || s === 'tree') back = 'room'; else page('room'); } else if (!race && state === 'room') drawRoom();
       if (race) { for (const k of race.karts) k.bot = !race.cfg.grid[k.i].pid || !!race.cfg.grid[k.i].pid && race.cfg.grid[k.i].pid !== room.id && race.mine.has(k.i); if (!room.leads) { const c = room.clock(); if (c !== null) { const d = c - race.t; race.t += race.t < 0 && c < 0 || Math.abs(d) > .4 ? d : d * .05; } } }
     }
     if (race) { const inp = own >= 0 ? { [own]: input() } : {}; let left = Math.min(dt, room ? 1.5 : .1); while (left > 1e-4) { const h = Math.min(left, 1 / 60); race.step(h, inp); left -= h; } race.glide(dt, performance.now() / 1000); }
@@ -133,6 +151,13 @@ async function boot() {
     shake = Math.max(0, shake - dt * 2); if (shake) { cam.position.x += (Math.random() - .5) * shake * .3; cam.position.y += (Math.random() - .5) * shake * .3; } cam.lookAt(look); const f = (cam.aspect < 1 ? 80 : 66) + (k.boost > 0 ? 13 : clamp(k.v / 26, 0, 1) * 4); fov += (f - fov) * Math.min(1, dt * 5); cam.fov = fov; cam.updateProjectionMatrix();
     return k;
   }
+  function fly(e, dt) { // flames and smoke behind shots
+    const c = () => [0xff7a20, 0xffb040, 0xffe08a][Math.random() * 3 | 0]; if (e.shot === 'flame') { if (Math.random() < dt * 70) dust.add(e.x, e.y, e.z, Math.sin(e.dir) * 9 + (Math.random() - .5) * 4, 1 + Math.random() * 2, Math.cos(e.dir) * 9 + (Math.random() - .5) * 4, c(), .5 + e.age * 1.2, .3, -2, .8); } else if ((e.burn > 0 || e.shot === 'ball') && Math.random() < dt * 50) dust.add(e.x, e.y, e.z, 0, .8, 0, e.shot === 'ball' ? 0xb8b2a4 : c(), .3, .35, 0, .6); else if (Math.random() < dt * 60) dust.add(e.x, e.y, e.z, 0, 0, 0, 0xfff3d2, .16, .22, 0, .5);
+  }
+  function hurtSmoke(k, dt) {
+    if (k.out > 0) return; if (k.burn && Math.random() < dt * 40) dust.add(k.x + (Math.random() - .5), k.y + .7, k.z + (Math.random() - .5) * 1.4, Math.sin(k.dir) * k.v * .7, 2 + Math.random() * 2, Math.cos(k.dir) * k.v * .7, [0xff7a20, 0xffb040, 0xffe08a][Math.random() * 3 | 0], .45, .4, -1, .85);
+    const f = k.hp / k.mhp; if ((k.wreck > 0 || f < .3) && Math.random() < dt * (k.wreck > 0 ? 26 : 10)) dust.add(k.x + (Math.random() - .5) * .6, k.y + 1, k.z + (Math.random() - .5) * .6, Math.sin(k.dir) * k.v * .4, 2.2, Math.cos(k.dir) * k.v * .4, 0x4a443c, .7, 1.1, 0, .4);
+  }
   function trail(k, dt) { // dust behind the wheels, sparks in a slide
     if (k.air > .1 || k.out > 0 || k.v < 4) return; const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), rx = -fz, rz = fx, open = track.open[Math.floor(k.s / track.step) % track.n] > .5;
     for (const s of [-1, 1]) { const x = k.x - fx * .8 + rx * s * .8, z = k.z - fz * .8 + rz * s * .8; if (k.drift && Math.random() < dt * 45) { const lv = k.charge > LV2 ? [0xff9a20, 0xffd060] : k.charge > LV1 ? [0x58b8ff, 0xc8ecff] : null; if (lv) dust.add(x, k.y + .15, z, (Math.random() - .5) * 5 - fx * 3, 2 + Math.random() * 3, (Math.random() - .5) * 5 - fz * 3, lv[Math.random() * 2 | 0], .22, .35, 14, 1); else dust.add(x, k.y + .1, z, 0, .8, 0, 0xcabfa8, .6, .5, 0, .35); }
@@ -143,8 +168,8 @@ async function boot() {
     T += dt; skyT.value = T; town.tick(dt, T); logic(dt); crates.update(T, dt, race?.box); let focus;
     if ((smokeT -= dt) < 0) { smokeT = .16; const p = town.smoke[Math.random() * town.smoke.length | 0]; if (p && p.distanceTo(cam.position) < 130) dust.add(p.x, p.y, p.z, .7, 1.4, -.3, 0xd8d4cc, 1.1, 4, 0, .3); }
     if (race) {
-      views.forEach((v, i) => { const k = race.karts[i]; v.update(k, dt, track); if (v.label) v.label.visible = Math.hypot(k.x - cam.position.x, k.z - cam.position.z) < 60; if (ears(k) > 0) trail(k, dt); }); focus = chase(dt);
-      for (const [key, e] of race.ents) { let m = things.get(key); if (!m) { m = thing(e.kind); scene.add(m); things.set(key, m); } moveThing(m, e, T); } for (const [key, m] of things) if (!race.ents.has(key)) { scene.remove(m); things.delete(key); }
+      views.forEach((v, i) => { const k = race.karts[i]; v.update(k, dt, track); if (v.label) v.label.visible = Math.hypot(k.x - cam.position.x, k.z - cam.position.z) < 60; if (ears(k) > 0) { trail(k, dt); hurtSmoke(k, dt); } }); ouch = Math.max(0, ouch - dt * 1.8); focus = chase(dt);
+      for (const [key, e] of race.ents) { let m = things.get(key); if (!m) { m = thing(e); scene.add(m); things.set(key, m); } moveThing(m, e, T); if (e.kind === 'shot') fly(e, dt); } for (const [key, m] of things) if (!race.ents.has(key)) { scene.remove(m); drop(m); things.delete(key); }
       const c = Math.ceil(-race.t); if (c !== count) { if (c > 0 && c <= 3) { big(String(c), 1); audio?.count(); } else if (c === 0 && count === 1) { big('Go!', 1); audio?.go(); audio?.music(true, false); } count = c; }
       if (T > goAt) $('big').textContent = ''; if (T > msgAt) $('msg').textContent = ''; if (race.t > 9) $('keys').hidden = true; drawHud();
       const o = mineAt(); if (audio) { audio.engine(focus.v, focus.grass, focus.drift ? 1 + (focus.charge > LV1) + (focus.charge > LV2) : 0, focus.boost > 0, focus.air > .1 || focus.out > 0, dt); audio.tick2(); if (o?.roll > 0 && T - tickSound > .08) { tickSound = T; audio.tick(); } }
@@ -160,6 +185,6 @@ async function boot() {
   try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }))); let bg = 0; w.onmessage = () => { const n = performance.now(); if (document.hidden && room) { logic(Math.min(1.5, (n - (bg || n)) / 1000)); bg = n; last = n; } else bg = 0; }; } catch { /* the race then waits while the page is hidden */ }
   addEventListener('pagehide', () => room?.link.close());
   page('title'); racer(); $('loading').hidden = true; $('front').hidden = false; const h = cleanCode(location.hash.slice(1)); if (h.length === 4 && location.hash.length === 5) { $('code').value = h; $('goOnline').click(); }
-  window.kart = { get race() { return race; }, get room() { return room; }, track, town, renderer, scene, cam, frame, me, startSolo, solo, loop, get own() { return own; } };
+  window.kart = { get race() { return race; }, get room() { return room; }, save, page, dust, views: () => views, skills, track, town, renderer, scene, cam, frame, me, startSolo, solo, loop, get own() { return own; } };
 }
 boot().catch(e => { console.error(e); $('load').textContent = 'The course could not be loaded. Reload the page to try again.'; });
