@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aldermere kart race</title>
+<meta name="claude:search" content="A 3D medieval kart racing game for up to eight players online. Race wooden carts through a walled town of half-timbered houses, over a hill with a windmill and across a broken bridge. Drift for a boost, pick up crates and throw cabbages, geese and lard. Play with friends in a room with a four-letter code, or against computer racers. A party racer in the spirit of the classic kart games.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:"Jacquard 24";src:url(fonts/jacquard.woff2);font-display:swap}
+@font-face{font-family:"Pixelify Sans";font-weight:400;src:url(fonts/pixelify400.woff2);font-display:swap}
+@font-face{font-family:"Pixelify Sans";font-weight:600;src:url(fonts/pixelify600.woff2);font-display:swap}
+@font-face{font-family:"Jersey 10";src:url(fonts/jersey.woff2);font-display:swap}
+:root{color-scheme:light}
+*{box-sizing:border-box;font-variant-ligatures:none!important}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#8fb0c4;color:#2a1206;font:18px/1.4 "Pixelify Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+img,canvas.px{image-rendering:pixelated;display:block}
+#view canvas{position:fixed;inset:0;outline:0}
+button,input{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #fff6d8;outline-offset:2px}
+.wood{border:36px solid transparent;border-image:url(ui/panel.png) 12 fill/36px;image-rendering:pixelated}
+.panel{position:fixed;left:clamp(8px,6vw,90px);top:50%;transform:translateY(-50%);touch-action:pan-y;width:min(410px,calc(100vw - 16px));max-height:calc(100vh - 12px);overflow:auto;scrollbar-width:none}
+h1{margin:0;font:400 clamp(42px,8.4vh,60px)/.9 "Jacquard 24",serif;text-align:center}
+h2{margin:0;font:400 40px/1 "Jacquard 24",serif;text-align:center}
+p{margin:6px 0 10px;text-align:center}
+.plank{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:52px;padding:4px 14px;margin-top:8px;background:#4a1f0e;color:#ffefc9;font-size:21px;font-weight:600;box-shadow:inset 0 0 0 3px #2a1206,inset 0 6px 0 3px #6d3218}
+.plank:hover{background:#64290f}.plank:disabled{opacity:.55;cursor:default}
+.plank.red{background:#8f1f26;box-shadow:inset 0 0 0 3px #2a1206,inset 0 6px 0 3px #b8383c}.plank.red:hover{background:#a8282f}
+.link{display:block;margin:10px auto 0;min-height:36px;padding:0 12px;text-decoration:underline}
+.paper{background:#f3e2b6;box-shadow:inset 0 0 0 2px #2a1206;padding:8px 12px}
+.field{display:flex;align-items:center;gap:10px;margin-bottom:8px}.field input{flex:1;min-width:0;height:44px;padding:0 12px;background:#fff6dc;box-shadow:inset 0 0 0 2px #2a1206;-webkit-user-select:text;user-select:text}
+#pick{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;text-align:center}
+#pick button{height:64px;font-size:30px;background:#4a1f0e;color:#ffefc9;box-shadow:inset 0 0 0 2px #2a1206}#pick button:hover{background:#6d3218}
+#pick b{display:block;font-size:22px;line-height:1.1}#pick div{padding:0 6px}
+#stats{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:4px 10px;align-items:center;margin-top:8px;font-size:16px}#stats i{height:10px;background:#d6bd85;box-shadow:inset 0 0 0 2px #2a1206}#stats i b{display:block;height:100%;background:#8f1f26;box-shadow:inset 0 0 0 2px #2a1206}
+#code{width:100%;text-align:center;font-size:24px;letter-spacing:.2em;text-transform:uppercase}
+#note{min-height:1.4em;margin:8px 0 0}#note:empty{display:none}
+#open button{display:flex;width:100%;justify-content:space-between;min-height:44px;padding:6px 12px;margin-top:6px;background:#f3e2b6;box-shadow:inset 0 0 0 2px #2a1206}#open button:hover{background:#fff1cc}
+#rcode{font-size:62px;font-family:"Jersey 10",sans-serif;letter-spacing:.16em;margin:0 0 0 .16em;line-height:1.1;-webkit-user-select:text;user-select:text}
+ul,ol{list-style:none;margin:0;padding:0}
+#who li{display:flex;gap:10px;align-items:center;min-height:34px;border-bottom:2px solid #d6bd85}#who li:last-child{border:0}
+#who i,.sw{flex:none;width:16px;height:16px;box-shadow:inset 0 0 0 2px #2a1206}#who span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:flex;margin-top:8px;align-items:center;gap:10px}.seg>span{flex:none;width:74px}.seg div{flex:1;display:flex}.seg button{flex:1;min-height:44px;background:#f3e2b6;box-shadow:inset 0 0 0 2px #2a1206;margin-left:-2px;padding:0 4px;font:22px "Jersey 10",sans-serif}.seg button[aria-pressed=true]{background:#4a1f0e;color:#ffefc9}.seg button:disabled{cursor:default}
+#loading{text-align:center}#bar{position:relative;width:244px;height:48px;margin:8px auto 0;background:url(ui/bar.png) 0 0/100% 100%;image-rendering:pixelated}#bar i{position:absolute;left:23px;right:22px;top:12px;bottom:12px;background:#381c21}#fill{display:block;height:100%;width:0;background:linear-gradient(#ff5b50 40%,#c4182e 40%)}
+#hud{pointer-events:none;color:#fff3d2;font-family:"Jersey 10","Pixelify Sans",sans-serif;font-weight:400;letter-spacing:.02em;text-shadow:0 3px 0 #2a1206,3px 0 0 #2a1206,-3px 0 0 #2a1206,0 -3px 0 #2a1206,2px 2px 0 #2a1206,-2px -2px 0 #2a1206,2px -2px 0 #2a1206,-2px 2px 0 #2a1206}
+#hud>*{position:fixed}#place{right:26px;bottom:14px;font-size:clamp(84px,18vh,140px);line-height:1}#place small{font-size:.38em}
+#lap{left:22px;top:10px;font-size:34px;line-height:1.05}#lap b{font-weight:400}#lap span{display:block;font-size:28px}
+#item{left:50%;top:14px;width:92px;height:92px;margin-left:-46px;border:18px solid transparent;border-image:url(ui/panel.png) 12 fill/18px;image-rendering:pixelated}#item canvas{width:56px;height:56px}#num{position:absolute;right:-12px;bottom:-14px;font-size:26px}
+#map{right:18px;top:14px;width:clamp(120px,22vh,190px);height:clamp(120px,22vh,190px)}
+#big{left:0;right:0;top:27vh;text-align:center;font-size:clamp(64px,19vh,170px);line-height:1}#msg{left:0;right:0;top:49vh;text-align:center;font-size:34px}
+#names{left:22px;bottom:18px;font-size:23px;line-height:1.12}#names li{display:flex;align-items:center;gap:8px}#names .you{color:#ffd35c}#names .sw{width:12px;height:12px}
+#keys{left:50%;bottom:16px;transform:translateX(-50%);white-space:nowrap;font-size:24px}
+#menu{position:fixed;left:50%;top:116px;transform:translateX(-50%);display:none}
+.pads{pointer-events:auto!important;display:none}.touch .pads{display:block}.pads button{font-family:"Pixelify Sans",sans-serif;position:fixed;display:grid;place-items:center;background:#4a1f0ecc;color:#ffefc9;box-shadow:inset 0 0 0 4px #2a1206;font-weight:600;text-shadow:none;touch-action:none}
+#tl,#tr{width:88px;height:88px;bottom:22px;font-size:36px}#tl{left:16px}#tr{left:114px}#td{width:96px;height:96px;right:16px;bottom:22px}#ti{width:76px;height:76px;right:22px;bottom:128px}#tb{width:62px;height:62px;right:122px;bottom:22px;font-size:15px}
+.touch #names,.touch #keys{display:none}.touch #place{right:auto;left:22px;bottom:auto;top:76px;font-size:64px}
+#corner{position:fixed;right:18px;bottom:18px;display:flex;gap:8px}.racing #corner{right:auto;left:18px;top:84px;bottom:auto}.touch.racing #corner{top:150px}
+#corner button{min-width:44px;height:44px;display:grid;place-items:center;padding:0 12px;background:#f0dfb4;box-shadow:inset 0 0 0 3px #4a1f0e;font-weight:600}
+#over li{font:23px/1 "Jersey 10","Pixelify Sans",sans-serif;display:grid;grid-template-columns:28px 18px 1fr auto;gap:8px;align-items:center;min-height:32px;border-bottom:2px solid #d6bd85}#over li:last-child{border:0}#over .you{color:#8f1f26}
+#how{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0 0;font-size:16px}#how dt{font-weight:600}#how dd{margin:0}
+.touch #how{display:none}
+@media(max-height:640px){#how{display:none}}
+@media(max-width:600px),(max-height:560px){.wood{border-width:24px;border-image-width:24px}#how{display:none}#names{display:none}.panel p{margin:3px 0 6px}#map{width:104px;height:104px}}
+#acts,#oacts{display:block}
+@media(max-height:480px){#title h1 br,#front>p,#stats{display:none}#title h1{font-size:34px}#acts,#oacts{display:flex;gap:8px}.plank{min-height:44px;margin-top:6px;font-size:18px}#pick button{height:44px}#front .field{margin-bottom:6px}#over li{min-height:0;height:22px;font-size:19px;border:0}#over h2,.panel h2{font-size:30px}.panel{width:min(440px,calc(100vw - 16px))}#rcode{font-size:40px}.link{margin-top:4px}#place{font-size:60px}}
+@media(max-width:600px){#item{margin-left:-60px}#lap{font-size:22px}}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+</head>
+<body>
+<div id="view"></div>
+<main id="title" class="panel wood">
+  <h1>Aldermere <br>kart race</h1>
+  <div id="loading"><p id="load">Hitching up the carts</p><div id="bar"><i><b id="fill"></b></i></div></div>
+  <div id="front" hidden>
+    <p>Wooden carts and wild geese</p>
+    <label class="field"><span>Name</span><input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Your name"></label>
+    <div id="pick" class="paper"><button id="prev" aria-label="Previous racer">‹</button><div aria-live="polite"><b id="rname"></b><span id="rrole"></span></div><button id="next" aria-label="Next racer">›</button></div>
+    <div id="stats"><span>Speed</span><i><b></b></i><span>Start</span><i><b></b></i><span>Turning</span><i><b></b></i><span>Weight</span><i><b></b></i></div>
+    <div id="acts"><button id="goOnline" class="plank red">Race online</button>
+    <button id="goAlone" class="plank">Race the computer</button></div>
+    <dl id="how"><dt>Arrows or WASD</dt><dd>drive</dd><dt>Space</dt><dd>hop, hold in a bend to slide, let go for a boost</dd><dt>Shift or E</dt><dd>use your item</dd></dl>
+  </div>
+</main>
+<section id="online" class="panel wood" hidden>
+  <h2>Race online</h2>
+  <p id="onhelp">Start a room and give your friends its code, or type theirs.</p>
+  <button id="create" class="plank red">Start a room</button>
+  <form id="joinf"><label class="field" style="margin:12px 0 0"><input id="code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Room code"></label><button id="join" class="plank">Join that room</button></form>
+  <div id="open"></div><p id="note" role="status"></p><button class="link" id="onback">Back</button>
+</section>
+<section id="room" class="panel wood" hidden>
+  <p style="margin:0">Room code</p><p id="rcode"></p><button id="copy" class="link" style="margin:0 auto 8px">Copy invitation</button>
+  <ul id="who" class="paper"></ul>
+  <div id="opts"></div>
+  <button id="start" class="plank red">Start the race</button><p id="rnote" role="status"></p><button class="link" id="leave">Leave the room</button>
+</section>
+<section id="solo" class="panel wood" hidden><h2>Race the computer</h2><div id="sopts"></div><button id="sgo" class="plank red">Start the race</button><button class="link" id="sback">Back</button></section>
+<div id="hud" hidden>
+  <div id="lap"><b id="laps"></b><span id="time"></span></div><div id="item"><canvas id="icon" class="px" width="14" height="14"></canvas><span id="num"></span></div><canvas id="map" width="300" height="300" role="img" aria-label="Map of the course"></canvas>
+  <ol id="names"></ol><div id="place"></div><div id="big" role="status"></div><div id="msg"></div><div id="keys" hidden></div>
+  <div class="pads"><button id="tl" aria-label="Left">‹</button><button id="tr" aria-label="Right">›</button><button id="td">Slide</button><button id="ti">Item</button><button id="tb">Brake</button></div>
+</div>
+<section id="over" class="panel wood" hidden><h2 id="otitle">Results</h2><ol id="olist" class="paper"></ol><div id="oacts"><button id="again" class="plank red">Race again</button><button id="toroom" class="plank">Back to the room</button></div><p id="onote"></p></section>
+<div id="corner"><button id="quit" hidden>Leave</button><button id="sound" aria-label="Sound" aria-pressed="true"><img src="ui/sound.png" width="26" height="22" alt=""></button></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
