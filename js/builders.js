@@ -150,9 +150,9 @@ function stall(f, goods, tint, world) {
   world.solid(f, 0, 0, 2.4, 1.9);
 }
 
-export function makeHills() { // two soft ranges on the horizon
+export function makeHills(near = 0x5f7a45, far = 0x6e8a72, big = 1) { // two soft ranges on the horizon
   const grp = new THREE.Group();
-  for (const [R, h, col, sd] of [[250, 26, 0x5f7a45, 1], [360, 58, 0x6e8a72, 2]]) {
+  for (const [R, h, col, sd] of [[250, 26 * big, near, 1], [360, 58 * big, far, 2]]) {
     const r = rng(sd), ph = Array.from({ length: 5 }, () => r() * 6), N = 120, pos = [], idx = [];
     for (let i = 0; i <= N; i++) { const a = i / N * PI * 2, y = h * (.45 + .3 * Math.sin(a * 3 + ph[0]) + .2 * Math.sin(a * 7 + ph[1]) + .12 * Math.sin(a * 13 + ph[2])); for (const [d, q] of [[-60, -2], [0, Math.max(2, y)], [70, -2]]) pos.push(Math.cos(a) * (R + d), q, Math.sin(a) * (R + d)); }
     for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const a = i * 3 + j; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }

@@ -19,7 +19,7 @@ export function makeAudio() {
     count() { tone(293.7, .16, .005, .3, 'triangle'); noise(180, 1, .3, .15); }, go() { [587.3, 880, 1174.7].forEach(f => tone(f, .11, .005, .8, 'triangle')); noise(250, .7, .4, .4); },
     boost(l) { noise(400, .8, .3, .5, A.currentTime, out, 2400); tone(l > 1 ? 330 : 262, .1, .01, .35, 'sawtooth', A.currentTime, l > 1 ? 880 : 620); },
     bump(k = 1) { noise(230, 1.2, .5 * k, .16); tone(95, .25 * k, .004, .16, 'triangle', A.currentTime, 50); }, land() { noise(150, .8, .45, .2); }, trick() { tone(523, .09, .005, .1, 'square', A.currentTime, 1046); },
-    splash() { noise(900, .5, .5, .8, A.currentTime, out, 250); }, hit() { tone(520, .16, .005, .5, 'sawtooth', A.currentTime, 90); noise(500, .8, .35, .3); },
+    splash() { noise(900, .5, .5, .8, A.currentTime, out, 250); }, fall() { tone(880, .12, .01, .9, 'triangle', A.currentTime, 110); }, hit() { tone(520, .16, .005, .5, 'sawtooth', A.currentTime, 90); noise(500, .8, .35, .3); },
     tick() { tone(700 + Math.random() * 500, .035, .002, .05, 'square'); }, got() { [523, 659, 784].forEach((f, i) => tone(f, .08, .005, .25, 'triangle', A.currentTime + i * .07)); },
     throw(kind, v = 1) { if (kind === 'goose') [0, .16, .3].forEach((t, i) => { tone(430 + i * 30, .13 * v, .01, .1, 'sawtooth', A.currentTime + t, 330); }); else noise(kind === 'grease' ? 300 : 800, 1, .3 * v, .2, A.currentTime, out, kind === 'grease' ? 120 : 300); },
     coin() { [988, 1319].forEach((f, i) => tone(f, .06, .003, .22, 'triangle', A.currentTime + i * .08)); },

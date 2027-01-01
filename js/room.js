@@ -1,16 +1,17 @@
 // One online room: who is here, who leads it, and keeping every computer's race in step.
 import { RACERS, CLASSES } from './sim.js';
+import { MAPS } from './maps.js';
 import { cleanGear, botGear, worth } from './build.js';
 const str = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, n);
 const int = (v, a, b) => Number.isFinite(v) ? Math.min(b, Math.max(a, v | 0)) : a;
 export const SEATS = 8;
 export function cleanCfg(c) { // a race set-up that came from another computer
   if (!c || typeof c !== 'object' || !Array.isArray(c.grid) || !c.grid.length) return null;
-  return { id: str(c.id, 12), cls: int(c.cls, 0, CLASSES.length - 1), laps: int(c.laps, 1, 9), lv: Number.isFinite(c.lv) ? Math.min(5, Math.max(0, c.lv)) : 0, even: c.even ? 1 : 0, grid: c.grid.slice(0, SEATS).map(g => ({ pid: str(g?.pid, 80), ch: int(g?.ch, 0, RACERS.length - 1), name: str(g?.name, 16) || 'Someone', gear: cleanGear(g?.gear) })) };
+  return { id: str(c.id, 12), map: int(c.map, 0, MAPS.length - 1), cls: int(c.cls, 0, CLASSES.length - 1), laps: int(c.laps, 1, 9), lv: Number.isFinite(c.lv) ? Math.min(5, Math.max(0, c.lv)) : 0, even: c.even ? 1 : 0, grid: c.grid.slice(0, SEATS).map(g => ({ pid: str(g?.pid, 80), ch: int(g?.ch, 0, RACERS.length - 1), name: str(g?.name, 16) || 'Someone', gear: cleanGear(g?.gear) })) };
 }
 export class Room {
   constructor(link, code, me, first) {
-    this.link = link; this.code = code; this.me = me; this.n = 0; this.cfg = null; this.opt = { cls: 1, laps: 3, bots: 1, even: 0 }; this.seen = new Map(); this.evt = new Map(); this.off = null; this.sent = 0; this.order = 1;
+    this.link = link; this.code = code; this.me = me; this.n = 0; this.cfg = null; this.opt = { cls: 1, laps: 3, bots: 1, even: 0, map: 0 }; this.seen = new Map(); this.evt = new Map(); this.off = null; this.sent = 0; this.order = 1;
     if (!first) for (const { doc } of link.others.values()) this.order = Math.max(this.order, int(doc.o, 1, 1e6) + 1); // whoever has been here longest leads
   }
   get id() { return this.link.id; }
@@ -18,11 +19,11 @@ export class Room {
   leader() { let b = [this.order, this.id]; for (const { id, doc } of this.docs()) { const o = int(doc.o, 1, 1e6); if (o < b[0] || o === b[0] && id < b[1]) b = [o, id]; } return b[1]; }
   get leads() { return this.leader() === this.id; }
   people() { const l = this.leader(); return [{ id: this.id, name: this.me.name, ch: this.me.ch, gear: this.me.gear, you: true, o: this.order }, ...this.docs().map(({ id, doc }) => ({ id, name: str(doc.name, 16) || 'Someone', ch: int(doc.ch, 0, RACERS.length - 1), gear: cleanGear(doc.g), o: int(doc.o, 1, 1e6), busy: !!doc.r }))].map(p => ({ ...p, leads: p.id === l })).sort((a, b) => a.o - b.o || (a.id < b.id ? -1 : 1)); }
-  options() { if (this.leads) return this.opt; const d = this.link.others.get(this.leader())?.doc.opt; return { cls: int(d?.cls, 0, 2), laps: int(d?.laps, 1, 9), bots: d?.bots ? 1 : 0, even: d?.even ? 1 : 0 }; }
+  options() { if (this.leads) return this.opt; const d = this.link.others.get(this.leader())?.doc.opt; return { cls: int(d?.cls, 0, 2), laps: int(d?.laps, 1, 9), bots: d?.bots ? 1 : 0, even: d?.even ? 1 : 0, map: int(d?.map, 0, MAPS.length - 1) }; }
   makeRace() {
     const ps = this.people().slice(0, SEATS), lv = +(ps.reduce((a, p) => a + worth(p.gear), 0) / ps.length).toFixed(2), grid = ps.map(p => ({ pid: p.id, ch: p.ch, name: p.name, gear: p.gear })).sort(() => Math.random() - .5);
     if (this.opt.bots || grid.length < 2) { const free = RACERS.map((_, i) => i).filter(i => !grid.some(g => g.ch === i)).sort(() => Math.random() - .5); const b = []; while (grid.length + b.length < SEATS && free.length) { const ch = free.pop(); b.push({ pid: '', ch, name: RACERS[ch].name, gear: botGear(lv) }); } grid.unshift(...b); }
-    this.cfg = { id: Math.random().toString(36).slice(2, 10), cls: this.opt.cls, laps: this.opt.laps, lv, even: this.opt.even, grid }; this.off = null; return this.cfg;
+    this.cfg = { id: Math.random().toString(36).slice(2, 10), cls: this.opt.cls, laps: this.opt.laps, map: this.opt.map, lv, even: this.opt.even, grid }; this.off = null; return this.cfg;
   }
   // Which karts this computer drives. The leader also drives the computer racers, and anyone who has left.
   mine(cfg) { const leads = this.leads; return cfg.grid.flatMap((g, i) => g.pid === this.id || leads && (!g.pid || !this.link.others.has(g.pid)) ? [i] : []); }

@@ -5,8 +5,7 @@ import { Plots, corners } from './plots.js';
 import { rng, segDist, inPoly, clamp, lerp } from './util.js';
 import { TOWN, RIVER, POND, WATER, mod } from './track.js';
 import { ROOF, c, storey, roof, house, brickTower, neat, church, tavern, smithy, bakery, hall, stall, makeHills } from './builders.js';
-import { buildModel, LOOKS, mat as folkMat } from './folk.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { groundMaterial, waterMaterial, startLine, boosts, crowd, arch } from './land.js';
 
 const PI = Math.PI, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const river = (x, z) => { let m = Math.hypot(x - POND[0], z - POND[1]) - POND[2] + 6; for (let i = 0; i < RIVER.length - 1; i++) m = Math.min(m, segDist(x, z, RIVER[i], RIVER[i + 1])); return m; };
@@ -42,21 +41,10 @@ export function buildTown(kit, T, scene) {
   strip(T.bridge[1] - .5, T.len + T.bridge[0] + .5);
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rg.setAttribute('mx', new THREE.Float32BufferAttribute(rm, 4)); rg.setIndex(ri); rg.computeVertexNormals();
   const road = new THREE.Mesh(rg, gm); road.receiveShadow = true; scene.add(road);
-  // start line and boost pads are painted strips that follow the road
-  const decal = (s0, s1, d0, d1, material, lift = .05) => { const p = [], uv = [], ix = [], n = Math.max(1, Math.ceil((s1 - s0) / .7)); for (let i = 0; i <= n; i++) for (const d of [d0, (d0 + d1) / 2, d1]) { const q = T.at(s0 + (s1 - s0) * i / n, d); p.push(q.x, q.y + lift, q.z); uv.push((d - d0) / (d1 - d0), i / n); } for (let i = 0; i < n; i++) for (const e of [0, 1]) { const a = i * 3 + e; ix.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); const m = new THREE.Mesh(g, material); m.receiveShadow = true; scene.add(m); return m; };
-  const paint = (w, h, f) => { const e = document.createElement('canvas'); e.width = w; e.height = h; f(e.getContext('2d')); const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.anisotropy = 8; return t; };
-  const chk = paint(56, 8, x => { for (let i = 0; i < 28; i++) for (let j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#241a14' : '#efe6d2'; x.fillRect(i * 2, j * 2, 2, 2); } });
-  decal(-1, 1, -T.at(0).hw, T.at(0).hw, new THREE.MeshStandardMaterial({ map: chk, roughness: .9, polygonOffset: true, polygonOffsetFactor: -2 }));
-  const arrow = paint(32, 32, x => { x.fillStyle = '#7a2412'; x.fillRect(0, 0, 32, 32); x.fillStyle = '#ffc23a'; for (let j = 0; j < 14; j++) { x.fillRect(2 + j, 6 + (13 - j), 2, 9); x.fillRect(28 - j, 6 + (13 - j), 2, 9); } }); arrow.wrapT = THREE.RepeatWrapping; arrow.repeat.set(1, 2); arrow.flipY = false;
-  const padMat = new THREE.MeshStandardMaterial({ map: arrow, emissiveMap: arrow, emissive: 0xffffff, emissiveIntensity: .75, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const [s, d, w, l] of T.pads) if (w > 3) for (const q of [-3.3, 0, 3.3]) decal(s, s + l, q - 1.4, q + 1.4, padMat); else decal(s, s + l, d - w, d + w, padMat);
+  startLine(T, scene); const boost = boosts(T, scene);
 
   /* ----- water ----- */
-  const wm = new THREE.MeshStandardMaterial({ color: 0x2f5a5e, roughness: .12, metalness: .1, transparent: true, opacity: .88 }); const wt = { value: 0 };
-  wm.onBeforeCompile = s => { s.uniforms.wt = wt; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float wt;').replace('#include <normal_fragment_maps>', 'vec2 q=vW.xz; vec3 wn=normalize(vec3(sin(q.x*1.7+wt*1.3+sin(q.y*.9))*.08+sin(q.y*3.1-wt*2.)*.04,1.,sin(q.y*1.3+wt*1.7+sin(q.x*1.1))*.08)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz);'); };
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(90, 230).rotateX(-PI / 2), wm); water.position.set(-98, WATER, -92); scene.add(water);
+  const wm = waterMaterial(); const water = new THREE.Mesh(new THREE.PlaneGeometry(90, 230).rotateX(-PI / 2), wm); water.position.set(-98, WATER, -92); scene.add(water);
 
   /* ----- the broken bridge ----- */
   const [b0, b1] = T.bridge, plank = c(0xd9c2a4);
@@ -111,10 +99,7 @@ export function buildTown(kit, T, scene) {
   for (const [x, z, ry, W, L] of [[62, -34, .4, 6, 10], [-128, -66, .8, 6, 8], [-52, -8, 1.2, 6, 8], [150, -88, -.7, 6, 8]]) { const y = H(x, z) - .2, f = F(x, z, ry, y), t = { Plaster: c(0xf6e3c0), RoundTiles: ROOF[r() * 6 | 0] }; world.claim(x, z, W, L, ry); f.block('Brick', 0, -2.5, 0, W, 2.6, L); storey(f, W, L, 0, false, t, r, (s, i) => s === 'f' ? ['window', 'door', 'window'][i] : i % 2 ? 'window' : 'base'); smoke.push(roof(f, W, L, 3, t, r)); f.put('Hay', W / 2 + 2, 0, 1, r(), 1.1).put('Prop_Wagon', -W / 2 - 2, 0, 0, .3); }
 
   /* ----- the crowd by the start ----- */
-  const stands = [], crowd = [[], [], []]; const names = Object.keys(LOOKS);
-  { const add = (x, z, y, ry, i) => { const m = buildModel({ ...LOOKS[names[i % 8]], tunic: [0x7d1f28, 0x35557d, 0xd9a13b, 0x3f6b4b, 0x74406b, 0x9b4a3a, 0xb8a888][i * 5 % 7], h: .92 + r() * .16 }); m.root.position.set(x, y, z); m.root.rotation.y = ry; m.rig.arms[0].rotation.z = -2.6 + r() * .6; if (i % 2) m.rig.arms[1].rotation.z = 2.5 - r() * .6; m.root.updateMatrixWorld(true); m.root.traverse(o => { if (o.isMesh) crowd[i % 3].push(o.geometry.clone().applyMatrix4(o.matrixWorld)); }); };
-    let n = 0; for (const [s, sd, k] of [[5, -1, 7], [15, -1, 7], [25, -1, 7], [36, -1, 6], [12, 1, 7]]) { const p = T.at(s, sd * (T.at(s).lim + 2.2)), ry = Math.atan2(p.tz * sd, -p.tx * sd), f = F(p.x, p.z, ry); if (!world.isFree(p.x, p.z, 7, 2.6, ry, 0)) continue; world.claim(p.x, p.z, 8, 3, ry); for (const x of [-3, -1, 1, 3]) f.put('Stairs_Exterior_Straight', x, -.02, 0, PI, [1, .9, 1]); for (let i = 0; i < k; i++) { const q = f.world(-3.4 + i * 1.1 + r() * .3, 0, i % 2 ? -.6 : .5); add(q.x, q.z, i % 2 ? .82 : .3, ry + (r() - .5) * .5, n++); } } }
-  for (const list of crowd) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list), folkMat); m.castShadow = true; scene.add(m); stands.push(m); }
+  const stands = crowd(kit, T, scene, world, r, F);
 
   /* ----- houses along the streets ----- */
   let count = 0; const gapOf = (x, z) => near(x, z).gap;
@@ -141,28 +126,9 @@ export function buildTown(kit, T, scene) {
   for (let i = 0; i < T.n; i += 3) { const k = T.curv[i]; if (Math.abs(k) < .038 || T.open[i] > .5) continue; const p = T.at(i * T.step, -Math.sign(k) * (T.lim[i] - .15)); F(p.x, p.z, Math.atan2(p.tx, p.tz), p.y).put('Hay', 0, 0, 0, r(), [.55, .8, .9]); }
   // pennants across the streets, lamps
   for (let s = 14; s < T.len; s += 27) { const p = T.at(s); if (p.open > .1) continue; const n = Math.ceil(p.lim * 2 / 2.4), f = F(p.x, p.z, Math.atan2(p.tx, p.tz), p.y); for (let i = 0; i < n; i++) f.put('Pennant', -p.lim + .3 + i * 2.4, 6.4 - .7 * Math.sin((i + .5) / n * PI), 0, 0, 1.25); for (const a of [-1, 1]) f.put('Corner_Exterior_Wood', a * (p.lim + .5), 0, 0, 0, [.8, 2.2, .8]); }
-  // start arch
-  { const p = T.at(0), f = F(p.x, p.z, Math.atan2(p.tx, p.tz) + PI), w = p.lim + .55; for (const a of [-1, 1]) { f.put('Corner_ExteriorWide_Wood', a * w, 0, 0, 0, [1.7, 2.1, 1.7]); f.put('Banner', a * (w - 1.3), 5.7, .3, 0, [1, .8, 1]); } for (let x = -w + 1; x < w; x += 2) f.put('Roof_Wooden_2x1_Center', x, 6.05, 0, 0, [1.03, .8, .7]).put('Roof_Wooden_2x1_Center_Mirror', x, 6.05, 0, 0, [1.03, .8, .7]); f.block('Wood', 0, 5.75, 0, w * 2 + .8, .4, .4); }
+  arch(T, F);
 
   scene.add(makeHills(), ...lights); const stats = kit.build(scene);
-  let hop = 0;
-  return { height: H, smoke: smoke.filter(Boolean), stats: { ...stats, houses: count, trees }, cheer: () => { hop = 3; },
-    tick(dt, t) { wt.value = t; arrow.offset.y = -(t * 1.6) % 1; hop = Math.max(0, hop - dt); for (const w of spin) w.children.forEach((a, i) => { a.rotation.z = i * PI / 2 - t * .7; }); stands.forEach((m, i) => { m.position.y = Math.abs(Math.sin(t * (4.6 + i * .5) + i)) * (.05 + .16 * Math.min(1, hop)); }); lights.forEach((l, i) => { l.userData.b ??= l.intensity; l.intensity = l.userData.b * (.9 + .1 * Math.sin(t * 11 + i)); }); } };
-}
-
-function groundMaterial(kit) { // mx: cobbles, brick edging, dirt; the rest is grass
-  const X = kit.tex, m = new THREE.MeshStandardMaterial({ roughness: .95 });
-  m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tCob: { value: X.UnevenBrick }, tCobN: { value: X.UnevenBrick_n }, tBri: { value: X.RedBrick }, tGra: { value: X.Grass }, tDir: { value: X.Dirt }, tNoi: { value: X.Noise } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mx; varying vec4 vK; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=mx; vW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vK; varying vec3 vW; uniform sampler2D tCob,tCobN,tBri,tGra,tDir,tNoi; float gCob;')
-      .replace('#include <map_fragment>', `
-      vec2 P=vW.xz; float n1=texture2D(tNoi,P/23.).r, n2=texture2D(tNoi,P/5.3).r, n=n1*.5+n2*.5;
-      float di=smoothstep(.4,.62,vK.z+(n-.5)*.75), cb=smoothstep(.42,.6,vK.x+(n-.5)*.35), br=smoothstep(.45,.55,vK.y);
-      vec3 gra=texture2D(tGra,P/3.4).rgb*mix(vec3(.86,.95,.72),vec3(1.2,1.15,.8),n1), dir=texture2D(tDir,P/3.6).rgb*vec3(1.32,1.2,1.02);
-      vec3 cl=mix(gra,dir,di); cl=mix(cl,texture2D(tCob,P/3.2).rgb*mix(vec3(1.),vec3(1.15,1.1,1.),n1),cb); cl=mix(cl,texture2D(tBri,P/1.6).rgb*1.15,br);
-      diffuseColor.rgb*=cl*(.84+.32*n1); gCob=cb*(1.-br);`)
-      .replace('#include <normal_fragment_maps>', 'vec3 cn=texture2D(tCobN,vW.xz/3.2).xyz*2.-1.; normal=normalize(normal+(viewMatrix*vec4(cn.x*.7*gCob,0.,-cn.y*.7*gCob,0.)).xyz);');
-  };
-  return m;
+  return { height: H, smoke: smoke.filter(Boolean), stats: { ...stats, houses: count, trees }, cheer: stands.cheer,
+    tick(dt, t) { wm.userData.t.value = t; boost(t); stands.tick(dt, t); for (const w of spin) w.children.forEach((a, i) => { a.rotation.z = i * PI / 2 - t * .7; }); lights.forEach((l, i) => { l.userData.b ??= l.intensity; l.intensity = l.userData.b * (.9 + .1 * Math.sin(t * 11 + i)); }); } };
 }

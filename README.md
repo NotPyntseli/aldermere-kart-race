@@ -4,6 +4,8 @@ A medieval kart racer for up to eight players, in the browser. Drive with the ar
 
 Plain ES modules with no build step: serve this folder with any static web server. Players connect directly to each other with PeerJS.
 
+There are six courses: Aldermere, Ironhold Castle, Stiltwater Docks, Frostfell, Witchwood and Rainbow road. Their shapes, jumps, boosts and crates are plain data in `js/maps.js`; the scenery is in `js/worlds.js` and `js/town.js`, and the light and weather in `js/sky.js`.
+
 Racing earns coins, which buy gear in the workshop. Coins, gear and button choices are kept in the browser (local storage). Gear and its numbers are in `js/build.js`.
 
 ## Credits

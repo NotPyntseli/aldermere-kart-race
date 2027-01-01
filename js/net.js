@@ -2,7 +2,7 @@
 // Two ways to connect, with the same calls:
 //   Hall: when the game is an artifact on claude.ai, through the page's own "room" (players must be signed in and invited).
 //   Peers: when the game is on an ordinary web site, straight between the browsers with PeerJS.
-const CODE = 'BCDFGHKLMNPRSTVW', PREFIX = 'aldermere-karts-4-';
+const CODE = 'BCDFGHKLMNPRSTVW', PREFIX = 'aldermere-karts-5-';
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), v => CODE[v % 16]).join('');
 export const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const wait = ms => new Promise(r => setTimeout(r, ms));

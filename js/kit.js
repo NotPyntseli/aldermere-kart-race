@@ -7,6 +7,10 @@ const WHITE = new THREE.Color(1, 1, 1);
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 const local = (x, y, z, rx, ry, rz, s) => M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), typeof s === 'number' ? S.set(s, s, s) : S.set(...s));
 
+// Snow settles on whatever faces up. One number for the whole kit, so a course can turn it on.
+export const SNOW = { value: 0 };
+export function snowy(m) { m.onBeforeCompile = s => { s.uniforms.uSnow = SNOW; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow;').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if(uSnow>0.){ float sn=uSnow*smoothstep(.3,.62,inverseTransformDirection(normal,viewMatrix).y); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.91,.98),sn); roughnessFactor=mix(roughnessFactor,.9,sn); }'); }; return m; }
+
 const kitData = async () => { const { default: text } = await import('../kit/kit-data.js'), raw = atob(text), buf = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i); return new GLTFLoader().parseAsync(buf.buffer, ''); };
 export async function loadKit(renderer, onProgress) {
   const files = ['WoodTrim', 'RockTrim', 'Brick', 'UnevenBrick', 'Plaster', 'RoundTiles', 'MetalOrnaments', 'RedBrick', 'Grass', 'Dirt', 'Noise', 'Wood'];
@@ -37,6 +41,8 @@ export async function loadKit(renderer, onProgress) {
   mats.WindowGlass = std({ color: 0x3b4a58, roughness: .22, emissive: 0xffa348, emissiveIntensity: .22, side: THREE.DoubleSide });
   mats.Plain = std({ vertexColors: true, side: THREE.DoubleSide });
   mats.Glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.25, .3) });
+  mats.Ghost = new THREE.MeshBasicMaterial({ color: new THREE.Color(.25, 1.5, 1.3) }); mats.Gold = std({ color: 0xffc23a, roughness: .35, metalness: .3, emissive: 0xff9a10, emissiveIntensity: .55 });
+  for (const k of ['WoodTrim', 'RockTrim', 'Brick', 'UnevenBrick', 'Plaster', 'RoundTiles', 'RedBrick', 'Wood', 'Vine', 'Plain']) snowy(mats[k]);
   const pieces = {};
   gltf.scene.updateMatrixWorld(true);
   for (const node of [...gltf.scene.children]) pieces[node.name] = (node.isMesh ? [node] : node.children).map(m => ({ mat: m.material.name, geo: m.geometry }));
@@ -52,6 +58,7 @@ export class Kit {
       const g = geo.index ? geo.toNonIndexed() : geo, n = g.attributes.position.count;
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
       if (mat === 'Plain') { const c = new THREE.Color(color), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
       (by[mat] ??= []).push(g);
     }
     this.pieces[name] = Object.entries(by).map(([mat, gs]) => {

@@ -63,7 +63,7 @@ export class Race {
     }
     for (const q of ['boost', 'small', 'shield', 'inv', 'spin', 'hop']) if (k[q] > 0) k[q] = Math.max(0, k[q] - dt);
     if (k.roll > 0 && (k.roll -= dt) <= 0) { k.roll = 0; const [n, m] = k.next; k.item = n; k.num = m; this.on.item?.(k); }
-    if (k.out > 0) { k.out -= dt; k.v = 0; k.y = Math.max(k.y - dt * 3, WATER - 2); if (k.out <= 0) this.rescue(k); return; }
+    if (k.out > 0) { k.out -= dt; k.v = 0; k.y = Math.max(k.y - dt * (T.sky ? 9 : 3), T.sky ? k.y - 1 : WATER - 2); if (k.out <= 0) this.rescue(k); return; }
     const max = c.top * top, boost = k.boost > 0, onGrass = k.air <= 0 && Math.abs(k.d) > T.hw[Math.floor(k.s / T.step) % T.n] + .3; k.grass = onGrass;
     const tgt = max * (boost ? 1.36 : onGrass ? .56 + .44 * S.off : 1) * (k.small > 0 ? .72 : 1) * (inp.top || 1);
     if (k.spin > 0) k.v *= Math.exp(-2.6 * dt);
@@ -87,6 +87,7 @@ export class Race {
     }
     if (bot) rate *= 1.55;
     if (k.air > .1) rate *= .55;
+    if (T.kind[T.idx(k.s)] === 4 && k.air <= 0) { const q = k.v * rate * dt * .62; k.kx += Math.cos(k.dir) * q; k.kz -= Math.sin(k.dir) * q; } // on ice the cart keeps going the way it went
     k.dir -= rate * dt;
     const lean = k.drift ? k.drift * .42 + k.st * .1 : k.st * .1; k.yaw += angDiff(k.yaw, k.dir - lean) * Math.min(1, dt * 10); // the cart points into the bend
 
@@ -95,17 +96,18 @@ export class Race {
     this.follow(k);
     // walls
     const i = Math.floor(k.s / T.step) % T.n, lim = T.lim[i] - R;
-    if (Math.abs(k.d) > lim) {
+    const loose = T.edge[i] === 1 && (!k.bot && !k.fin || Math.hypot(k.kx, k.kz) > 5 || k.y < T.ground(k.s) - .5); // computer racers only go over the edge when they are shoved
+    if (Math.abs(k.d) > lim && !loose && !(T.sky && k.y < T.ground(k.s) - 1)) {
       const sg = Math.sign(k.d), nx = -T.tz[i] * sg, nz = T.tx[i] * sg, over = Math.abs(k.d) - lim; k.x -= nx * over; k.z -= nz * over; k.d = sg * lim;
       const sv = Math.sign(k.v || 1), ux = Math.sin(k.dir) * sv, uz = Math.cos(k.dir) * sv, un = ux * nx + uz * nz, kn = k.kx * nx + k.kz * nz; if (kn > 0) { k.kx -= nx * kn; k.kz -= nz * kn; }
       if (un > 0) { if (un > .3 && Math.abs(k.v) > 7) this.on.bump?.(k, un); const q = 1.12, ax = ux - nx * un * q, az = uz - nz * un * q; k.dir = Math.atan2(ax * sv, az * sv); k.v *= 1 - un * .6; if (un > .5) { k.drift = 0; k.charge = 0; } }
     }
     // height
-    const hole = T.hole(k.s), g = hole ? -99 : T.ground(k.s);
+    const hole = T.void(k.s, k.d), deep = T.deep(k.s), g = hole ? -99 : T.ground(k.s);
     if (k.air > 0 || hole) {
       k.vy -= GRAV * dt; k.y += k.vy * dt; k.air += dt;
       if (k.y <= g && k.y > g - .9) { const hard = k.air; k.y = g; k.air = 0; k.vy = 0; if (hard > .4) this.on.land?.(k); if (k.trick) { k.trick = 0; this.push(k, .8); this.on.boost?.(k, 1); } }
-      else if (k.y < WATER - .3 && k.y < g - .9 || k.y < WATER - .3 && hole) { k.out = 1.5; k.drift = 0; k.air = 0; k.trick = 0; this.on.splash?.(k); }
+      else if (k.y < deep && (hole || k.y < g - .9)) { k.out = T.sky ? .7 : 1.5; k.drift = 0; k.air = 0; k.trick = 0; this.on.splash?.(k); }
     } else {
       const drop = k.y - g; const climb = (g - k.y) / dt;
       if (drop > .06 && k.vy - GRAV * dt > -drop / dt) { k.air = .001; k.vy -= GRAV * dt; k.y += k.vy * dt; } else { k.y = g; k.vy = clamp(climb, -14, 9); }
@@ -120,7 +122,7 @@ export class Race {
     const al = Math.sin(k.dir) * T.tx[i] + Math.cos(k.dir) * T.tz[i]; k.wrong = al < -.3 && k.v > 3 ? k.wrong + dt : 0;
   }
   follow(k) { const q = this.track.locate(k.x, k.z, k.s), L = this.track.len; let ds = q.s - k.s; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; k.prog += ds; k.s = q.s; k.d = q.d; }
-  rescue(k) { const T = this.track, s = T.land + 5, p = T.at(s, 0); let ds = s - k.s; k.prog += ds; Object.assign(k, { s, d: 0, x: p.x, y: p.y + 2.2, z: p.z, dir: Math.atan2(p.tx, p.tz), v: 9, vy: 0, air: .001, kx: 0, kz: 0, spin: 0, out: 0, inv: 1.5 }); k.yaw = k.dir; }
+  rescue(k) { const T = this.track, g = T.gaps.find(g => k.s > g.lip - 26 && k.s < g.land + 5), s = g ? g.land + 5 : k.s, p = T.at(s, 0); k.prog += s - k.s; Object.assign(k, { s, d: 0, x: p.x, y: p.y + 2.2, z: p.z, dir: Math.atan2(p.tx, p.tz), v: 9, vy: 0, air: .001, kx: 0, kz: 0, spin: 0, out: 0, inv: 1.5 }); k.yaw = k.dir; }
 
   use(k, back) {
     if (!k.item || k.spin > 0 || k.out > 0) return; const it = k.item, fx = Math.sin(k.dir), fz = Math.cos(k.dir), t = +this.t.toFixed(3), n = v => +v.toFixed(2);
@@ -150,14 +152,14 @@ export class Race {
     const sp = e.kind === 'goose' ? this.cls.top * 1.5 : this.cls.top * 1.6;
     if (e.kind === 'goose') { const o = this.karts[e.target]; let want; const p = T.at(e.s + 9, 0); want = Math.atan2(p.x - e.x, p.z - e.z); if (o && Math.hypot(o.x - e.x, o.z - e.z) < 16) want = Math.atan2(o.x - e.x, o.z - e.z); e.dir += clamp(angDiff(e.dir, want), -5 * dt, 5 * dt); }
     e.x += Math.sin(e.dir) * sp * dt; e.z += Math.cos(e.dir) * sp * dt; const q = T.locate(e.x, e.z, e.s); e.s = q.s;
-    const lim = T.lim[q.i] - .4; if (Math.abs(q.d) > lim) { const sg = Math.sign(q.d), nx = -T.tz[q.i] * sg, nz = T.tx[q.i] * sg, o = Math.abs(q.d) - lim, ux = Math.sin(e.dir), uz = Math.cos(e.dir), un = ux * nx + uz * nz; e.x -= nx * o; e.z -= nz * o; if (un > 0) { e.dir = Math.atan2(ux - 2 * nx * un, uz - 2 * nz * un); e.bounce = (e.bounce || 0) + 1; this.on.bounce?.(e); } }
+    const lim = T.lim[q.i] - .4; if (Math.abs(q.d) > lim) { const sg = Math.sign(q.d), nx = -T.tz[q.i] * sg, nz = T.tx[q.i] * sg, o = T.edge[q.i] && e.kind === 'cabbage' ? 0 : Math.abs(q.d) - lim, ux = Math.sin(e.dir), uz = Math.cos(e.dir), un = ux * nx + uz * nz; e.x -= nx * o; e.z -= nz * o; if (un > 0 && o) { e.dir = Math.atan2(ux - 2 * nx * un, uz - 2 * nz * un); e.bounce = (e.bounce || 0) + 1; this.on.bounce?.(e); } }
     if (e.kind === 'goose') { const o = this.karts[e.target], g = T.ground(e.s) + .5; e.y += ((o && Math.hypot(o.x - e.x, o.z - e.z) < 10 ? o.y + .3 : g) - e.y) * Math.min(1, dt * 10); }
-    else { const g = T.hole(e.s) ? -9 : T.ground(e.s); if (e.y > g + .05) { e.vy -= GRAV * dt; e.y += e.vy * dt; if (e.y < g) { e.y = g; e.vy = 0; } } else { e.y = g; e.vy = 0; } }
+    else { const g = T.void(e.s, q.d) ? -99 : T.ground(e.s); if (e.y > g + .05) { e.vy -= GRAV * dt; e.y += e.vy * dt; if (e.y < g) { e.y = g; e.vy = 0; } } else { e.y = g; e.vy = 0; } }
   }
   things(dt) {
     const T = this.track;
     for (const e of [...this.ents.values()]) {
-      this.moveEnt(e, dt); if (e.age > (e.kind === 'grease' ? 45 : e.kind === 'goose' ? 14 : 7) || e.bounce > 5 || e.y < WATER - 1 && e.kind === 'cabbage') { this.ents.delete(e.key); continue; }
+      this.moveEnt(e, dt); if (e.age > (e.kind === 'grease' ? 45 : e.kind === 'goose' ? 14 : 7) || e.bounce > 5 || e.y < T.deep(e.s) - .7 && e.kind === 'cabbage') { this.ents.delete(e.key); continue; }
       for (const k of this.karts) {
         if (!this.mine.has(k.i) || k.out > 0 || k.i === e.by && e.age < .6 || k.inv > 0) continue; const r = e.kind === 'grease' ? 1.35 : 1.75; if (Math.hypot(k.x - e.x, k.z - e.z) > r || Math.abs(k.y - e.y) > 1.3) continue;
         const safe = k.shield > 0; if (safe) { k.shield = 0; k.inv = .6; } else this.spin(k, e.kind === 'grease' ? 1 : 1.3); this.emit('hit', e.key, k.i, safe ? 1 : 0); break;
@@ -199,7 +201,7 @@ export class Race {
       if (this.mine.has(k.i) || !k.net) continue; const q = k.net, age = Math.min(.3, now - q.at + .04), m = q.dir + q.w * age * .5, px = q.x + Math.sin(m) * k.v * age, pz = q.z + Math.cos(m) * k.v * age, py = q.y + q.vy * Math.min(age, .12);
       const far = Math.hypot(px - k.x, pz - k.z) > 9, e = far ? 1 : 1 - Math.exp(-14 * dt); if (!far && !k.out) { k.x += Math.sin(k.dir) * k.v * dt; k.z += Math.cos(k.dir) * k.v * dt; }
       k.x += (px - k.x) * e; k.y += (py - k.y) * e; k.z += (pz - k.z) * e; k.dir += angDiff(k.dir, q.dir + q.w * age) * e; k.yaw += angDiff(k.yaw, k.nyaw + q.w * age) * e; if (k.spin > 0) k.spin = Math.max(.01, k.spin - dt);
-      const l = this.track.locate(k.x, k.z, far ? undefined : k.s); k.s = l.s; k.d = l.d;
+      const l = this.track.locate(k.x, k.z, far ? undefined : k.s, 12, k.y); k.s = l.s; k.d = l.d;
     }
   }
 }
