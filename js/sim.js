@@ -21,6 +21,7 @@ const ODDS = [ // by place, leader first
   { ale: 4, goose: 3.5, cabbage: 2, shield: 1.2, ale3: 1 }, { ale3: 4, goose: 2, bell: 2.2, ale: 1 },
 ];
 export const LV1 = .8, LV2 = 1.8, TINY = 3.6, GRAV = 27, R = .95;
+export const PACK = 90; // hit points in a health pack
 export const WRECK = 2.6; // seconds a wrecked cart stands still
 const HURT = { cabbage: 20, goose: 26, grease: 8, bell: 8 };
 const START = -4.2; // the clock starts here and the race at 0
@@ -37,7 +38,7 @@ export class Race {
     this.track = track; this.cfg = cfg; this.cls = CLASSES[cfg.cls]; this.laps = cfg.laps; this.on = on; this.t = START;
     this.karts = cfg.grid.map((g, i) => Object.assign(newKart(i, g.ch, !g.pid, track), { name: g.name, gear: cfg.even ? '000000' : cleanGear(g.gear) }));
     this.karts.forEach((k, i) => this.fit(i, cfg.even ? stats(k.ch) : cfg.grid[i].pid ? stats(k.ch, k.gear) : botStats(k.ch, k.gear, cfg.lv || 1))); this.setMine(mine);
-    this.ents = new Map(); this.box = track.boxes.map(() => 0); this.events = []; this.eid = 0; this.order = this.karts.slice(); this.rnd = Math.random;
+    this.ents = new Map(); this.box = track.boxes.map(() => 0); this.pack_ = track.packs.map(() => 0); this.events = []; this.eid = 0; this.order = this.karts.slice(); this.rnd = Math.random;
   }
   fit(i, S) { const k = this.karts[i]; k.S = S; k.hp = k.mhp = S.hp; } // what a cart's gear and skills add up to; hit points start full
   setMine(mine) { this.mine = new Set(mine); }
@@ -225,6 +226,10 @@ export class Race {
         const safe = k.shield > 0, dmg = HURT[e.kind] * (this.karts[e.by]?.S.item || 1); this.ents.delete(e.key); this.ents.set(e.key, e); const took = this.hurt(k, dmg, e.by, e.kind, e.key); if (safe) k.inv = .6; else if (!(k.wreck > 0)) this.spin(k, e.kind === 'grease' ? 1 : 1.3); if (!took && !safe) this.emit('hit', e.key, k.i, 0, 0, e.by, e.kind); break;
       }
     }
+    for (let i = 0; i < this.pack_.length; i++) { // health packs: only a cart that needs one takes it
+      if (this.pack_[i] > 0) { this.pack_[i] -= dt; continue; } const b = T.packs[i];
+      for (const k of this.karts) if (k.hp < k.mhp - 1 && !(k.wreck > 0) && k.out <= 0 && !k.fin && Math.hypot(k.x - b.x, k.z - b.z) < 1.9 && Math.abs(k.y - b.y) < 2.2) { this.pack_[i] = 8; if (this.mine.has(k.i)) { k.hp = Math.min(k.mhp, k.hp + PACK * k.S.mend); k.burn = null; } this.on.pack?.(b, k); break; }
+    }
     for (let i = 0; i < this.box.length; i++) {
       if (this.box[i] > 0) { this.box[i] -= dt; continue; } const b = T.boxes[i];
       for (const k of this.karts) if (Math.abs(k.x - b.x) < 1.7 && Math.abs(k.z - b.z) < 1.7 && Math.abs(k.y - b.y) < 2.2 && k.out <= 0) { this.box[i] = 3; this.on.box?.(b, k, i); if (this.mine.has(k.i) && !k.item && !k.roll && !k.fin) this.give(k); break; }
@@ -237,6 +242,7 @@ export class Race {
     let bend = 0; for (let q = 4; q < 34; q += 5) bend += T.curv[(i + q) % T.n] / 6;
     const narrow = T.lim[(i + 8) % T.n] < 6.4 ? .35 : 1; let off = clamp(a.off * .7 + bend * 60, -T.hw[i] + 1.6, T.hw[i] - 1.6) * narrow;
     for (const e of this.ents.values()) if (e.kind === 'grease') { const ds = mod(e.s - k.s, T.len); if (ds < 22) { const q = T.locate(e.x, e.z, e.s); if (Math.abs(q.d - off) < 1.8 && a.r() < .9) off = q.d + (q.d > 0 ? -3 : 3); } }
+    if (k.hp < k.mhp * .65) for (let q = 0; q < T.packs.length; q++) { const b = T.packs[q], ds = mod(b.s - k.s, T.len); if (ds < 34 && ds > ahead * .5 && !(this.pack_[q] > 0)) off = b.d; } // hurt: go for the next health pack
     const p = T.at(k.s + ahead, off), e = angDiff(k.dir, Math.atan2(p.x - k.x, p.z - k.z)), s = clamp(-e * 2.6, -1, 1);
     let sharp = 0; for (let q = 6; q < 26; q += 4) sharp = Math.max(sharp, Math.abs(T.curv[(Math.floor(k.s / T.step) + q) % T.n]));
     let lead = -1e9; for (const o of this.karts) if (!o.bot && !o.fin) lead = Math.max(lead, o.prog);

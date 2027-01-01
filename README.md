@@ -1,6 +1,6 @@
 # Aldermere kart race
 
-A medieval kart racer for up to eight players, in the browser. Drive with the arrows or WASD, slide with Space, fire your weapon with F or the mouse, use items with Shift or E. Choose *Race online*, start a room and send its link.
+A medieval kart racer for up to eight players, in the browser. Drive with the arrows or WASD, slide with Space, fire your weapon with F or the mouse, use items with Shift or E. Game controllers work too, in the race and in the menus. Choose *Race online*, start a room and send its link.
 
 Plain ES modules with no build step: serve this folder with any static web server. Players connect directly to each other with PeerJS.
 

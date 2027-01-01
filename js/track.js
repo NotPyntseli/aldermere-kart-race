@@ -45,6 +45,8 @@ export class Track {
     this.pads = [[this.lip - 17, 0, 5, 6], [near(66, 90), -3, 1.7, 6], [near(56, -97), 2.5, 1.7, 6], [near(-150, -14), -2.5, 1.7, 6], [near(-46, 71), 3, 1.7, 6], [near(24, -45), -2.5, 1.7, 6]];
     const row = [-4.4, -1.5, 1.5, 4.4]; this.boxes = [near(104, 60), near(130, -62), near(20, -54), near(-26, -22), near(-128, -39), near(-74, 58)].flatMap(s => row.map(d => { const p = this.at(s, d); return { s, d, x: p.x, y: p.y, z: p.z }; }));
   }
+  // health packs [s, lateral], one at a time between the rows of crates
+  get packs() { return this._p ??= [[64, -2.5], [152, 3], [255, -3], [345, 3], [405, -3], [450, 2.5], [578, 0], [650, 3], [722, -2.5], [838, 2.5]].map(([s, d]) => { const p = this.at(s, d); return { s, d, x: p.x, y: p.y, z: p.z }; }); }
   gates(near = this.near) { return this._g ??= [near(113, 21), near(-139, 36), near(82, -100)]; }
   // Position on the course: s metres along it, d metres right of the middle.
   at(s, d = 0) {

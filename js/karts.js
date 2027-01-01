@@ -124,6 +124,15 @@ export class Crates {
   update(t, dt, off) { this.b.forEach((b, i) => { this.s[i] += ((off?.[i] > 0 ? 0 : 1) - this.s[i]) * Math.min(1, dt * 12); const y = b.y + .55 + Math.sin(t * 2 + i) * .1, o = this.o; o.position.set(b.x, y, b.z); o.rotation.set(0, t * 1.4 + i, 0); o.scale.setScalar(Math.max(.001, this.s[i] * 1.05)); o.updateMatrix(); for (const p of this.parts) p.setMatrixAt(i, o.matrix); const q = this.q[i]; q.position.set(b.x, y + 1.75, b.z); q.visible = this.s[i] > .5; }); for (const p of this.parts) p.instanceMatrix.needsUpdate = true; }
 }
 
+/* ----- health packs: a white box with a red heart, turning over the road ----- */
+export class Packs {
+  constructor(track, scene) {
+    const h = new THREE.Shape(); h.moveTo(0, -.3); h.bezierCurveTo(-.5, .02, -.34, .36, -.13, .33); h.quadraticCurveTo(-.03, .31, 0, .2); h.quadraticCurveTo(.03, .31, .13, .33); h.bezierCurveTo(.34, .36, .5, .02, 0, -.3); const heart = new THREE.ExtrudeGeometry(h, { depth: .05, bevelEnabled: false, curveSegments: 6 }), glow = mat.clone(); glow.emissive = new THREE.Color(0xffffff); glow.emissiveIntensity = .14;
+    this.b = track.packs; this.m = this.b.map(b => { const p = new Part(); p.add(box(1.05, .8, .7), 0xf4ead2).add(box(1.1, .1, .75), 0xb88746, 0, .32, 0).add(box(1.1, .1, .75), 0xb88746, 0, -.36, 0).add(new THREE.TorusGeometry(.17, .035, 6, 14, PI), 0x4a4a50, 0, .4, 0); for (const a of [0, PI]) p.add(heart, 0xc4182e, 0, -.04, Math.cos(a) * .35, [0, a, 0]); const g = p.mesh(); g.material = glow; g.castShadow = true; g.position.set(b.x, b.y, b.z); scene.add(g); return g; }); this.s = this.b.map(() => 1);
+  }
+  update(t, dt, off) { this.m.forEach((m, i) => { this.s[i] += ((off?.[i] > 0 ? 0 : 1) - this.s[i]) * Math.min(1, dt * 11); m.visible = this.s[i] > .02; m.scale.setScalar(Math.max(.01, this.s[i] * 1.15)); m.position.y = this.b[i].y + 1 + Math.sin(t * 2.4 + i * 2) * .12; m.rotation.y = t * 1.7 + i; }); }
+}
+
 /* ----- dust, sparks, spray ----- */
 export class Dust {
   constructor(scene, n = 700) {
