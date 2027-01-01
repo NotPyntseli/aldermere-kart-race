@@ -63,7 +63,7 @@ export class Race {
     }
     for (const q of ['boost', 'small', 'shield', 'inv', 'spin', 'hop']) if (k[q] > 0) k[q] = Math.max(0, k[q] - dt);
     if (k.roll > 0 && (k.roll -= dt) <= 0) { k.roll = 0; const [n, m] = k.next; k.item = n; k.num = m; this.on.item?.(k); }
-    if (k.out > 0) { k.out -= dt; k.v = 0; k.y = Math.max(k.y - dt * (T.sky ? 9 : 3), T.sky ? k.y - 1 : WATER - 2); if (k.out <= 0) this.rescue(k); return; }
+    if (k.out > 0) { k.out -= dt; k.v = 0; k.y = Math.max(k.y - dt * (T.sky ? 9 : 3), T.sky ? k.y - 1 : T.deep(k.s) - 1.7); if (k.out <= 0) this.rescue(k); return; }
     const max = c.top * top, boost = k.boost > 0, onGrass = k.air <= 0 && Math.abs(k.d) > T.hw[Math.floor(k.s / T.step) % T.n] + .3; k.grass = onGrass;
     const tgt = max * (boost ? 1.36 : onGrass ? .56 + .44 * S.off : 1) * (k.small > 0 ? .72 : 1) * (inp.top || 1);
     if (k.spin > 0) k.v *= Math.exp(-2.6 * dt);
@@ -93,6 +93,7 @@ export class Race {
 
     k.kx *= Math.exp(-4 * dt); k.kz *= Math.exp(-4 * dt);
     k.x += (Math.sin(k.dir) * k.v + k.kx) * dt; k.z += (Math.cos(k.dir) * k.v + k.kz) * dt;
+    if (k.air <= 0) { const v = T.belt(k.s, k.d); if (v) { const i = T.idx(k.s); k.x += T.tx[i] * v * dt; k.z += T.tz[i] * v * dt; } }
     this.follow(k);
     // walls
     const i = Math.floor(k.s / T.step) % T.n, lim = T.lim[i] - R;
@@ -176,6 +177,7 @@ export class Race {
     const T = this.track, a = k.ai, ahead = 7 + k.v * .42, i = Math.floor(mod(k.s + ahead, T.len) / T.step) % T.n; a.t -= dt;
     let bend = 0; for (let q = 4; q < 34; q += 5) bend += T.curv[(i + q) % T.n] / 6;
     const narrow = T.lim[(i + 8) % T.n] < 6.4 ? .35 : 1; let off = clamp(a.off * .7 + bend * 60, -T.hw[i] + 1.6, T.hw[i] - 1.6) * narrow;
+    for (const b of T.belts) { const ds = mod(b.s0 - k.s, T.len); if (ds < 30 || k.s > b.s0 - 1 && k.s < b.s1) off = T.hw[i] * .5 + a.off * .45; } // keep to the walkway that helps
     for (const e of this.ents.values()) if (e.kind === 'grease') { const ds = mod(e.s - k.s, T.len); if (ds < 22) { const q = T.locate(e.x, e.z, e.s); if (Math.abs(q.d - off) < 1.8 && a.r() < .9) off = q.d + (q.d > 0 ? -3 : 3); } }
     const p = T.at(k.s + ahead, off), e = angDiff(k.dir, Math.atan2(p.x - k.x, p.z - k.z)), s = clamp(-e * 2.6, -1, 1);
     let sharp = 0; for (let q = 6; q < 26; q += 4) sharp = Math.max(sharp, Math.abs(T.curv[(Math.floor(k.s / T.step) + q) % T.n]));

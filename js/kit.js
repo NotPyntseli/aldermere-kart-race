@@ -99,6 +99,7 @@ export class Frame {
   constructor(kit, mx, ry = 0) { this.kit = kit; this.m = mx; this.ry = ry; }
   static at(kit, x, y, z, ry = 0) { return new Frame(kit, local(x, y, z, 0, ry, 0, 1).clone(), ry); }
   sub(x, y, z, ry = 0) { return new Frame(this.kit, this.m.clone().multiply(local(x, y, z, 0, ry, 0, 1)), this.ry + ry); }
+  tilt(a) { return new Frame(this.kit, this.m.clone().multiply(local(0, 0, 0, 0, 0, a, 1)), this.ry); } // leans along its own length
   put(name, x = 0, y = 0, z = 0, ry = 0, s = 1, tint, rx = 0, rz = 0) {
     if (!this.kit.pieces[name]) throw new Error('No such piece: ' + name);
     this.kit.placed.push({ name, mx: this.m.clone().multiply(local(x, y, z, rx, ry, rz, s)), tint }); return this;

@@ -8,9 +8,10 @@ export const RIVER = [[-70, -190], [-88, -130], [-80, -90], [-85, -42], [-92, -1
 export const POND = [-108, 0, 17], WATER = 1.1;
 export const TOWN = [[-138, 18], [-70, 20], [0, 24], [84, 20], [134, 22], [138, 72], [112, 112], [40, 124], [-50, 112], [-116, 86], [-142, 54]];
 
+const WIDE = 1.2; // every road is this much wider than the plan says
 export class Track {
   constructor(map = MAPS[0]) {
-    const PTS = map.pts, n = PTS.length, raw = []; this.map = map; this.sky = map.water === null;
+    const PTS = map.pts.map(([x, z, y, w, k]) => [x, z, y, w * WIDE, k]), n = PTS.length, raw = []; this.map = map; this.sky = map.water === null;
     for (let i = 0; i < n; i++) for (let j = 0; j < 200; j++) {
       const p = k => PTS[mod(i + k, n)], t = j / 200, q = [0, 1, 2, 3].map(m => crom(p(-1)[m], p(0)[m], p(1)[m], p(2)[m], t));
       q.push(p(0)[4] && p(1)[4] ? 1 : !p(0)[4] && !p(1)[4] ? 0 : p(0)[4] ? 1 - t : t); /* 0 on paved streets, 1 in the open */ raw.push(q);
@@ -21,7 +22,7 @@ export class Track {
     for (let i = 0, j = 0; i < N; i++) {
       const s = i * this.step; while (acc[j + 1] < s) j++; const u = (s - acc[j]) / (acc[j + 1] - acc[j] || 1), a = raw[j], b = raw[(j + 1) % raw.length];
       ['x', 'z', 'y', 'hw', 'open'].forEach((k, m) => { this[k][i] = a[m] + (b[m] - a[m]) * u; });
-      this.y[i] = Math.max(0, this.y[i]);
+      this.y[i] = Math.max(map.low || 0, this.y[i]);
     }
     this.kind = new Uint8Array(N); this.edge = new Uint8Array(N);
     for (let i = 0; i < N; i++) { const a = mod(i - 1, N), b = (i + 1) % N, dx = this.x[b] - this.x[a], dz = this.z[b] - this.z[a], l = Math.hypot(dx, dz); this.tx[i] = dx / l; this.tz[i] = dz / l; }
@@ -33,17 +34,18 @@ export class Track {
     // jumps
     this.gaps = (map.gaps || []).map(({ at: [x, z], deck }) => { const mid = near(x, z); return { mid, lip: mid - 7, land: mid + 7, deck: deck && [mid - deck[0], mid + deck[1]] }; });
     for (const { deck } of this.gaps) if (deck) for (let i = 0; i < N; i++) if (i * this.step > deck[0] && i * this.step < deck[1]) this.kind[i] = 2;
-    const narrow = i => this.kind[i] === 2 || this.kind[i] === 3, gs = this.gates(), ends = []; for (let i = 0; i < N; i++) if (narrow(i) !== narrow((i + 1) % N)) ends.push(i * this.step);
+    const narrow = i => [2, 3, 6].includes(this.kind[i]), gs = this.gates(), ends = []; for (let i = 0; i < N; i++) if (narrow(i) !== narrow((i + 1) % N)) ends.push(i * this.step);
     for (let i = 0; i < N; i++) {
       const s = i * this.step; let e = this.hw[i] + 1 + 5 * this.open[i];
       if (narrow(i) || this.kind[i] === 5) e = this.hw[i]; else e = Math.min(e, this.hw[i] + Math.min(99, ...ends.map(q => apart(q, s))) * .35); // funnel towards bridges and gates
-      this.lim[i] = Math.min(e, 5.6 + Math.max(0, Math.min(99, ...gs.map(q => apart(q, s))) - 2) * .4);
+      this.lim[i] = Math.min(e, 5.6 * WIDE + Math.max(0, Math.min(99, ...gs.map(q => apart(q, s))) - 2) * .4);
       // in the sky the road has a rail only in the bends, by the jumps and at the start
       if (this.kind[i] === 5) { let k = 0; for (let j = -10; j <= 6; j++) k = Math.max(k, Math.abs(this.curv[mod(i + j, N)])); this.edge[i] = k < .0235 && !this.gaps.some(g => s > g.lip - 16 && s < g.land + 12) && apart(s, 0) > 30 ? 1 : 0; }
     }
     // boost pads [s, lateral, half width, length], crates [s, laterals]
-    this.pads = [...this.gaps.map(g => [g.lip - 17, 0, 5, 6]), ...map.pads.map(([x, z, d]) => [near(x, z), d, 1.7, 6])];
-    const row = [-4.4, -1.5, 1.5, 4.4]; this.boxes = map.boxes.map(([x, z]) => near(x, z)).flatMap(s => row.map(d => { const p = this.at(s, d); return { s, d, x: p.x, y: p.y, z: p.z }; }));
+    this.pads = [...this.gaps.map(g => [g.lip - 17, 0, 6, 6]), ...map.pads.map(([x, z, d]) => [near(x, z), d * WIDE, 2, 6])];
+    this.belts = (map.belts || []).map(([a, b, v]) => ({ s0: near(...a), s1: near(...b), v }));
+    const row = [-5.1, -1.7, 1.7, 5.1]; this.boxes = map.boxes.map(([x, z]) => near(x, z)).flatMap(s => row.map(d => { const p = this.at(s, d); return { s, d, x: p.x, y: p.y, z: p.z }; }));
     const g = this.gaps[0]; if (g) { this.lip = g.lip; this.land = g.land; this.bridge = g.deck; }
   }
   gates() { return this._g ??= (this.map.gates || []).map(([x, z]) => this.near(x, z)); }
@@ -58,7 +60,9 @@ export class Track {
   // Is there nothing under a cart here?
   void(s, d) { const i = this.idx(s); return this.hole(s) || this.edge[i] === 1 && Math.abs(d) > this.hw[i] + .5; }
   // Below this height a cart is lost.
-  deep(s) { return this.sky ? this.y[this.idx(s)] - 15 : WATER - .3; }
+  deep(s) { return this.sky ? this.y[this.idx(s)] - 15 : this.map.pit ?? WATER - .3; }
+  // How fast the floor itself moves here.
+  belt(s, d) { for (const b of this.belts) if (s > b.s0 && s < b.s1 && Math.abs(d) > .15 && Math.abs(d) < this.hw[this.idx(s)] - .3) return d > 0 ? b.v : -b.v; return 0; }
   ground(s) { const f = mod(s, this.len) / this.step, i = Math.floor(f) % this.n, u = f - Math.floor(f); return this.y[i] + (this.y[(i + 1) % this.n] - this.y[i]) * u + this.ramp(s); }
   // Nearest place on the course to (x, z). With a hint it only looks nearby, so nobody can skip part of a lap.
   locate(x, z, hint, reach = 12, y) {

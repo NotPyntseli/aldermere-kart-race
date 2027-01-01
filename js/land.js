@@ -25,7 +25,7 @@ export function startLine(T, scene) {
 export function boosts(T, scene) { // the chevrons point, and run, the way you should drive
   const arrow = paint(32, 32, x => { x.fillStyle = '#7a2412'; x.fillRect(0, 0, 32, 32); x.fillStyle = '#ffc23a'; for (let j = 0; j < 14; j++) { x.fillRect(2 + j, 4 + j, 2, 9); x.fillRect(28 - j, 4 + j, 2, 9); } }); arrow.wrapT = THREE.RepeatWrapping; arrow.repeat.set(1, 2); arrow.flipY = false;
   const m = new THREE.MeshStandardMaterial({ map: arrow, emissiveMap: arrow, emissive: 0xffffff, emissiveIntensity: .75, roughness: .8, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (const [s, d, w, l] of T.pads) if (w > 3) for (const q of [-3.3, 0, 3.3]) decal(T, scene, s, s + l, q - 1.4, q + 1.4, m, .07); else decal(T, scene, s, s + l, d - w, d + w, m, .07);
+  for (const [s, d, w, l] of T.pads) if (w > 3) for (const q of [-4, 0, 4]) decal(T, scene, s, s + l, q - 1.7, q + 1.7, m, .07); else decal(T, scene, s, s + l, d - w, d + w, m, .07);
   return t => { arrow.offset.y = -(t * 1.6) % 1; };
 }
 export function waterMaterial(o = {}) {
@@ -35,10 +35,11 @@ export function waterMaterial(o = {}) {
   return m;
 }
 /* ----- cheering people on steps by the start ----- */
-export function crowd(kit, T, scene, world, r, F, spots = [[5, -1, 7], [15, -1, 7], [25, -1, 7], [36, -1, 6], [12, 1, 7]]) {
+export function crowd(kit, T, scene, world, r, F, spots = [[5, -1, 7], [15, -1, 7], [25, -1, 7], [36, -1, 6], [12, 1, 7]], loose = []) {
   const stands = [], piles = [[], [], []], names = Object.keys(LOOKS); let n = 0, hop = 0;
   const add = (x, z, y, ry, i) => { const m = buildModel({ ...LOOKS[names[i % 8]], tunic: [0x7d1f28, 0x35557d, 0xd9a13b, 0x3f6b4b, 0x74406b, 0x9b4a3a, 0xb8a888][i * 5 % 7], h: .92 + r() * .16 }); m.root.position.set(x, y, z); m.root.rotation.y = ry; m.rig.arms[0].rotation.z = -2.6 + r() * .6; if (i % 2) m.rig.arms[1].rotation.z = 2.5 - r() * .6; m.root.updateMatrixWorld(true); m.root.traverse(o => { if (o.isMesh) { piles[i % 3].push(o.geometry.clone().applyMatrix4(o.matrixWorld)); o.geometry.dispose(); } }); };
   for (const [s, sd, k] of spots) { const a = T.at(s), p = T.at(s, sd * (a.lim + 2.2)), y = a.y, ry = Math.atan2(p.tz * sd, -p.tx * sd), f = F(p.x, p.z, ry, y); if (!world.isFree(p.x, p.z, 7, 2.6, ry, 0)) continue; world.claim(p.x, p.z, 8, 3, ry); f.block('Brick', 0, -3, -.1, 8, 3, 2.4); for (const x of [-3, -1, 1, 3]) f.put('Stairs_Exterior_Straight', x, -.02, 0, PI, [1, .9, 1]); for (let i = 0; i < k; i++) { const q = f.world(-3.4 + i * 1.1 + r() * .3, 0, i % 2 ? -.6 : .5); add(q.x, q.z, y + (i % 2 ? .82 : .3), ry + (r() - .5) * .5, n++); } }
+  for (const [x, y, z, ry] of loose) add(x, z, y, ry, n++);
   for (const list of piles) if (list.length) { const m = new THREE.Mesh(mergeGeometries(list), folkMat); m.castShadow = true; scene.add(m); stands.push(m); }
   return { cheer: () => { hop = 3; }, tick(dt, t) { hop = Math.max(0, hop - dt); stands.forEach((m, i) => { m.position.y = Math.abs(Math.sin(t * (4.6 + i * .5) + i)) * (.05 + .16 * Math.min(1, hop)); }); } };
 }
@@ -49,7 +50,7 @@ export class Land {
   // o: wild(x, z) height of open land; wet(x, z) metres from water (below 0 is under it); bed; bank; ground: colours; rails: { kind: fn }
   constructor(kit, T, scene, o) {
     Object.assign(this, { kit, T, scene, o, r: rng(o.seed || 1), world: new Plots(), smoke: [], lights: [], ticks: [], houses: 0, trees: 0, glows: [] });
-    const N = T.n; this.g = []; this.up = []; for (let i = 0; i < N; i += 2) (T.kind[i] === 2 || T.kind[i] === 3 || T.kind[i] === 5 ? this.up : this.g).push(i);
+    const N = T.n; this.g = []; this.up = []; for (let i = 0; i < N; i += 2) ([2, 3, 5, 6].includes(T.kind[i]) ? this.up : this.g).push(i);
     this.mat = groundMaterial(kit, o.ground);
   }
   // nearest piece of road on the ground (gap, y, avg) and nearest raised road (ug, uy)
@@ -60,7 +61,7 @@ export class Land {
     const gap = Math.sqrt(m) - T.lim[k], ug = Math.sqrt(um) - T.lim[uk]; return { gap, i: k, y: T.y[k], avg: b ? a / b : 0, ug, uy: T.y[uk], any: Math.min(gap, ug) };
   }
   H(x, z, q = this.near(x, z)) {
-    const o = this.o; let h = this.g.length ? lerp(q.avg, o.wild(x, z), smooth(2, o.ease || 38, q.gap)) : o.wild(x, z);
+    const o = this.o, fx = o.fix?.(x, z); if (fx !== undefined) return fx; let h = this.g.length ? lerp(q.avg, o.wild(x, z), smooth(2, o.ease || 38, q.gap)) : o.wild(x, z);
     if (o.wet) h = lerp(o.bed ?? -1.6, h, smooth(0, o.bank || 7, o.wet(x, z))); if (q.gap < 3) h = Math.min(h, q.y - .35); if (q.ug < 1.5 && q.gap > 1) h = Math.min(h, q.uy - .7); return h;
   }
   F(x, z, ry = 0, y = 0) { return Frame.at(this.kit, x, y, z, ry); }

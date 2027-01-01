@@ -1,4 +1,4 @@
-// All sounds and the tune are made on the spot; nothing is downloaded.
+// Sounds and the lute tune are made on the spot. The 16-bit track is a recording, fetched only when it is chosen.
 export function makeAudio() {
   const A = new (window.AudioContext || window.webkitAudioContext)(), out = A.createGain(), mus = A.createGain(); out.gain.value = .8; mus.gain.value = .5; out.connect(A.destination); mus.connect(out);
   const nb = A.createBuffer(1, A.sampleRate * 2, A.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -11,9 +11,15 @@ export function makeAudio() {
   const N = { D: 293.7, E: 329.6, F: 349.2, G: 392, A: 440, B: 493.9, C: 523.3, d: 587.3, e: 659.3, f: 698.5, g: 784, a: 880 };
   const tune = ['D.FA.AG.EC..', 'D.FA.dc.AA..', 'd.cA.GF.GA.F', 'G.EC.ED..D..', 'A.dd.ef.ed..', 'c.ee.gf.ed..', 'f.ed.cA.GF.G', 'A.GF.ED..D..'].map(l => l.replace(/c/g, 'C')), bass = [146.8, 146.8, 110, 130.8, 146.8, 130.8, 116.5, 146.8];
   let step = 0, next = 0, tempo = .17, on = false, clack = 0;
+  // "Dizzy Racing" by Zane Little Music, public domain (CC0). It loops over its 94 bars.
+  const TRACK = new URL('../music/dizzy-racing.mp3', import.meta.url), FROM = .05, LOOP = 94 * 240 / 175; let kind = 'lute', rec = null, wait = null, src = null, quick = false;
+  const fetchTrack = () => wait ??= fetch(TRACK).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => A.decodeAudioData(b, ok, no))).then(b => { rec = b; retune(); }).catch(() => { wait = null; });
+  const retune = () => { const want = on && kind === 'bits' && rec; if (want && !src) { const g = A.createGain(), s = A.createBufferSource(); g.gain.value = 1.25; s.buffer = rec; s.loop = true; s.loopStart = FROM; s.loopEnd = FROM + LOOP; s.connect(g).connect(mus); s.start(0, FROM); src = { s, g }; } else if (!want && src) { src.g.gain.setTargetAtTime(0, A.currentTime, .12); src.s.stop(A.currentTime + .8); src = null; } src?.s.playbackRate.setTargetAtTime(quick ? 1.1 : 1, A.currentTime, .1); };
   return {
+    get playing() { return on && kind !== 'off' ? src ? 'bits' : kind : ''; },
+    choose(k) { if (k !== kind) next = A.currentTime + .1, step = 0; kind = k; if (k === 'bits') fetchTrack(); retune(); },
     ctx: A, mute(m) { out.gain.setTargetAtTime(m ? 0 : .8, A.currentTime, .05); },
-    music(v, fast) { if (v && !on) next = A.currentTime + .1; on = v; tempo = fast ? .135 : .165; },
+    music(v, fast) { if (v && !on) next = A.currentTime + .1; on = v; quick = !!fast; tempo = fast ? .135 : .165; if (v && kind === 'bits') fetchTrack(); retune(); },
     engine(v, grass, drift, boost, air, dt) { const t = A.currentTime, s = Math.min(1.4, Math.abs(v) / 26); roll.g.gain.setTargetAtTime(air ? .02 : s * (grass ? .4 : .24), t, .05); roll.b.frequency.setTargetAtTime(90 + s * (grass ? 180 : 330), t, .08); slide.g.gain.setTargetAtTime(drift && !air ? .1 : 0, t, .04); slide.b.frequency.setTargetAtTime(900 + drift * 350, t, .1); rush.g.gain.setTargetAtTime(boost ? .16 : 0, t, .08);
       if (!air && (clack += dt * v / 2.1) > 1) { clack %= 1; noise(420 + Math.random() * 300, 3, .07 * Math.min(1, s + .2), .05); } },
     count() { tone(293.7, .16, .005, .3, 'triangle'); noise(180, 1, .3, .15); }, go() { [587.3, 880, 1174.7].forEach(f => tone(f, .11, .005, .8, 'triangle')); noise(250, .7, .4, .4); },
@@ -27,7 +33,7 @@ export function makeAudio() {
     bell() { [[1, .3, 3.5], [2, .2, 2.6], [2.4, .16, 2], [3, .1, 1.6], [4.2, .08, 1], [.5, .2, 4]].forEach(([m, v, r]) => tone(196 * m, v * .8, .004, r)); },
     lap(last) { [587, 698, 880, ...(last ? [1174, 1174] : [])].forEach((f, i) => tone(f, .1, .005, .22, 'triangle', A.currentTime + i * .1)); }, finish(good) { (good ? [587, 740, 880, 1174, 880, 1174] : [587, 523, 440, 392]).forEach((f, i) => tone(f, .13, .01, .4, 'triangle', A.currentTime + i * .15)); }, pop() { tone(392, .06, .005, .12, 'triangle'); },
     tick2() { // keeps the tune going
-      if (!on || A.state !== 'running') return; if (next < A.currentTime - .5) next = A.currentTime; while (next < A.currentTime + .15) { const bar = Math.floor(step / 12) % tune.length, q = step % 12, n = N[tune[bar][q]]; if (n) { tone(n, .1, .004, .28, 'triangle', next, 0, mus); tone(n * 2, .025, .004, .12, 'square', next, 0, mus); }
+      if (!on || kind !== 'lute' || A.state !== 'running') return; if (next < A.currentTime - .5) next = A.currentTime; while (next < A.currentTime + .15) { const bar = Math.floor(step / 12) % tune.length, q = step % 12, n = N[tune[bar][q]]; if (n) { tone(n, .1, .004, .28, 'triangle', next, 0, mus); tone(n * 2, .025, .004, .12, 'square', next, 0, mus); }
         if (q % 6 === 0) { tone(bass[bar], .16, .005, .5, 'triangle', next, 0, mus); noise(110, 1, .5, .12, next, mus); } else if (q % 6 === 3) { tone(bass[bar] * 1.5, .1, .005, .35, 'triangle', next, 0, mus); noise(1800, 1, .1, .06, next, mus); } else if (q % 3 === 2) noise(3000, 2, .05, .03, next, mus); step++; next += tempo; }
     },
   };

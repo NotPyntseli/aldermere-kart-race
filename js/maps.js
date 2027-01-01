@@ -1,6 +1,7 @@
 // Every course as plain data. No graphics here; worlds.js and town.js build what you see.
 // pts: x, z, height, half road width, kind. The first point is the start line.
-// kind: 0 stone street, 1 open country, 2 planks over water, 3 stone rampart, 4 ice, 5 rainbow
+// kind: 0 stone street, 1 open country, 2 planks over water, 3 stone rampart, 4 ice, 5 rainbow, 6 indoor floor
+// belts: moving walkways from one spot to another; the right half runs with the race, the left half against it
 // gaps: places to jump. pads: x, z, metres right of the middle. boxes: rows of crates.
 export const MAPS = [
   { id: 'town', name: 'Aldermere', about: 'Streets, a windmill and a broken bridge', fall: 'Into the river!', water: 1.1,
@@ -45,6 +46,14 @@ export const MAPS = [
     gaps: [{ at: [-25, -66] }], gates: [[75, 26], [-88, 29]],
     pads: [[36, 73, 2.5], [76, -31, -2.5], [76, -97, 2.5], [-108, -56, -2.5], [-58, 12, 2.5], [-55, 82, 0]],
     boxes: [[79, 42], [40, -20], [110, -78], [-62, -84], [-88, -31], [-110, 50]] },
+
+  { id: 'mall', name: 'Palm Bazaar', about: 'Ride the walkways, leap out of the window', fall: 'Into the fountain!', water: 1.1, low: 3, pit: 3.3,
+    pts: [[-10, 86, 3, 7, 0], [34, 86, 3, 7, 0], [72, 75, 3, 6.5, 0], [93, 47, 3, 6.5, 0], [83, 19, 3, 6.5, 0], [54, 11, 3, 6.6, 6], [22, 12, 3, 6.6, 6], [-16, 12, 9, 6.6, 6], [-42, 6, 9, 6.6, 6], [-56, -16, 9, 6.6, 6], [-46, -39, 9, 6.6, 6],
+      [-16, -47, 9, 6.6, 6], [18, -46, 9, 6.6, 6], [48, -46, 9, 6.6, 6], [80, -48, 6.6, 6.5, 1], [105, -65, 5, 6.5, 1], [98, -93, 4, 6.5, 1], [60, -98, 3.4, 6.5, 1], [12, -91, 3, 6.5, 1], [-40, -99, 3, 6.5, 1], [-86, -91, 3, 6.5, 1],
+      [-112, -58, 3, 6.5, 1], [-105, -16, 3, 6.5, 1], [-117, 26, 3, 6.5, 1], [-98, 66, 3, 6.5, 1], [-54, 86, 3, 7, 0]],
+    gaps: [{ at: [62, -47], deck: [9, 13] }], gates: [], belts: [[[24, 12], [-15, 12], 7], [[-24, -46], [14, -46], 7]],
+    pads: [[60, 79, 2.5], [-55, -14, 2.5], [84, -97, -2.5], [-10, -94, 2.5], [-106, -34, -2.5], [-112, 46, 2.5]],
+    boxes: [[90, 36], [-46, 2], [22, -46], [102, -82], [-62, -98], [-110, 8]] },
 
   { id: 'rainbow', name: 'Rainbow road', about: 'High above the clouds. Mind the edge', fall: 'Off the rainbow!', water: null,
     pts: [[-16, 82, 30, 7.5, 5], [30, 83, 30, 7.5, 5], [74, 70, 32, 7, 5], [97, 36, 36, 7, 5], [78, 3, 41, 7, 5], [36, -6, 44, 7, 5], [2, -30, 42, 7, 5], [-4, -70, 36, 7, 5], [28, -102, 31, 7, 5],
