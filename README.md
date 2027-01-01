@@ -10,7 +10,10 @@ Racing earns coins, which buy gear in the workshop. Coins, gear and button choic
 
 ## Credits
 
-- 16-bit music: [Dizzy Racing](https://opengameart.org/content/dizzy-racing) by Zane Little Music (CC0), shortened to loop
+- 16-bit music, all CC0, cut to loop:
+  - Overdrive, Heavy metal and Final stage: "Super Action Chiptunes" stage 9, "Heavy Metal Chiptunes" stage F and "Retro Sports" final stage by Juhani Junkala (SubspaceAudio), from [12 Music Loops](https://opengameart.org/content/12-music-loops)
+  - Lightning: "Level 3" by Juhani Junkala, from [5 Chiptunes (Action)](https://opengameart.org/content/5-chiptunes-action)
+  - Dizzy racing: [Dizzy Racing](https://opengameart.org/content/dizzy-racing) by Zane Little Music
 - Building kit: Quaternius, Medieval Village MegaKit (CC0)
 - three.js and PeerJS (MIT)
 - Fonts: Jacquard 24, Pixelify Sans and Jersey 10 (SIL Open Font License)

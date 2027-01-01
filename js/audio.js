@@ -1,4 +1,13 @@
 // Sounds and the lute tune are made on the spot. The 16-bit track is a recording, fetched only when it is chosen.
+// All public domain (CC0). Each file has LEAD seconds of its own ending before the first beat and of its own start after the last, so the loop has no seam.
+const LEAD = .1;
+export const SONGS = {
+  overdrive: { name: 'Overdrive', about: '203 BPM', loop: 94.5813, gain: 0.45 },
+  lightning: { name: 'Lightning', about: '211 BPM', loop: 81.8958, gain: 0.46 },
+  metal: { name: 'Heavy metal', about: '204 BPM', loop: 70.5883, gain: 0.61 },
+  final: { name: 'Final stage', about: '174 BPM', loop: 66.2069, gain: 0.47 },
+  'dizzy-racing': { name: 'Dizzy racing', about: '175 BPM', loop: 94 * 240 / 175, gain: 1.34 },
+};
 export function makeAudio() {
   const A = new (window.AudioContext || window.webkitAudioContext)(), out = A.createGain(), mus = A.createGain(); out.gain.value = .8; mus.gain.value = .5; out.connect(A.destination); mus.connect(out);
   const nb = A.createBuffer(1, A.sampleRate * 2, A.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -11,15 +20,15 @@ export function makeAudio() {
   const N = { D: 293.7, E: 329.6, F: 349.2, G: 392, A: 440, B: 493.9, C: 523.3, d: 587.3, e: 659.3, f: 698.5, g: 784, a: 880 };
   const tune = ['D.FA.AG.EC..', 'D.FA.dc.AA..', 'd.cA.GF.GA.F', 'G.EC.ED..D..', 'A.dd.ef.ed..', 'c.ee.gf.ed..', 'f.ed.cA.GF.G', 'A.GF.ED..D..'].map(l => l.replace(/c/g, 'C')), bass = [146.8, 146.8, 110, 130.8, 146.8, 130.8, 116.5, 146.8];
   let step = 0, next = 0, tempo = .17, on = false, clack = 0;
-  // "Dizzy Racing" by Zane Little Music, public domain (CC0). It loops over its 94 bars.
-  const TRACK = new URL('../music/dizzy-racing.mp3', import.meta.url), FROM = .05, LOOP = 94 * 240 / 175; let kind = 'lute', rec = null, wait = null, src = null, quick = false;
-  const fetchTrack = () => wait ??= fetch(TRACK).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => A.decodeAudioData(b, ok, no))).then(b => { rec = b; retune(); }).catch(() => { wait = null; });
-  const retune = () => { const want = on && kind === 'bits' && rec; if (want && !src) { const g = A.createGain(), s = A.createBufferSource(); g.gain.value = 1.25; s.buffer = rec; s.loop = true; s.loopStart = FROM; s.loopEnd = FROM + LOOP; s.connect(g).connect(mus); s.start(0, FROM); src = { s, g }; } else if (!want && src) { src.g.gain.setTargetAtTime(0, A.currentTime, .12); src.s.stop(A.currentTime + .8); src = null; } src?.s.playbackRate.setTargetAtTime(quick ? 1.1 : 1, A.currentTime, .1); };
+  let kind = 'lute', rec = null, wait = null, src = null, quick = false;
+  const fetchTrack = () => { const k = kind; return wait ??= fetch(new URL(`../music/${k}.mp3`, import.meta.url)).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => A.decodeAudioData(b, ok, no))).then(b => { if (k === kind) { rec = b; retune(); } }).catch(() => { if (k === kind) wait = null; }); };
+  const hush = () => { if (src) { src.g.gain.setTargetAtTime(0, A.currentTime, .12); src.s.stop(A.currentTime + .8); src = null; } };
+  const retune = () => { const song = SONGS[kind], want = on && song && rec; if (want && !src) { const g = A.createGain(), s = A.createBufferSource(); g.gain.value = song.gain * 1.25; s.buffer = rec; s.loop = true; s.loopStart = LEAD; s.loopEnd = LEAD + song.loop; s.connect(g).connect(mus); s.start(0, LEAD); src = { s, g }; } else if (!want) hush(); src?.s.playbackRate.setTargetAtTime(quick ? 1.1 : 1, A.currentTime, .1); };
   return {
-    get playing() { return on && kind !== 'off' ? src ? 'bits' : kind : ''; },
-    choose(k) { if (k !== kind) next = A.currentTime + .1, step = 0; kind = k; if (k === 'bits') fetchTrack(); retune(); },
+    get playing() { return on && kind !== 'off' ? SONGS[kind] && !src ? '' : kind : ''; },
+    choose(k) { if (k !== kind) { next = A.currentTime + .1; step = 0; hush(); rec = wait = null; } kind = k; if (SONGS[k]) fetchTrack(); retune(); },
     ctx: A, mute(m) { out.gain.setTargetAtTime(m ? 0 : .8, A.currentTime, .05); },
-    music(v, fast) { if (v && !on) next = A.currentTime + .1; on = v; quick = !!fast; tempo = fast ? .135 : .165; if (v && kind === 'bits') fetchTrack(); retune(); },
+    music(v, fast) { if (v && !on) next = A.currentTime + .1; on = v; quick = !!fast; tempo = fast ? .135 : .165; if (v && SONGS[kind]) fetchTrack(); retune(); },
     engine(v, grass, drift, boost, air, dt) { const t = A.currentTime, s = Math.min(1.4, Math.abs(v) / 26); roll.g.gain.setTargetAtTime(air ? .02 : s * (grass ? .4 : .24), t, .05); roll.b.frequency.setTargetAtTime(90 + s * (grass ? 180 : 330), t, .08); slide.g.gain.setTargetAtTime(drift && !air ? .1 : 0, t, .04); slide.b.frequency.setTargetAtTime(900 + drift * 350, t, .1); rush.g.gain.setTargetAtTime(boost ? .16 : 0, t, .08);
       if (!air && (clack += dt * v / 2.1) > 1) { clack %= 1; noise(420 + Math.random() * 300, 3, .07 * Math.min(1, s + .2), .05); } },
     count() { tone(293.7, .16, .005, .3, 'triangle'); noise(180, 1, .3, .15); }, go() { [587.3, 880, 1174.7].forEach(f => tone(f, .11, .005, .8, 'triangle')); noise(250, .7, .4, .4); },
